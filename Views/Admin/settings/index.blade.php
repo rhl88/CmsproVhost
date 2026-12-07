@@ -13,6 +13,8 @@
     <style>
         /* 正文留出底部固定保存栏高度，避免最后一项被遮挡（U57） */
         .settings-wrap { padding-bottom: 70px; }
+        /* 表单标签不换行（U9），仅声明 nowrap，不覆盖 Layui 默认 width/margin-left */
+        .layui-form-label { white-space: nowrap; }
         .layui-tab-content { min-height: 320px; padding: 22px 12px 12px; }
         .layui-tab-title li i { margin-right: 5px; }
         /* 字段说明由名称右侧提示图标承载，不铺灰字（U60/U62） */
@@ -33,6 +35,8 @@
 </head>
 <body>
 <div class="pear-container settings-wrap">
+  <div class="layui-row">
+    <div class="layui-col-md12">
     <div class="layui-card">
         <div class="layui-card-header">
             <i class="fa fa-cog"></i> 应用设置
@@ -90,6 +94,8 @@
             </form>
         </div>
     </div>
+    </div>
+  </div>
 </div>
 
 <script src="{{ asset('CmsProUi/component/layui/layui.js') }}"></script>

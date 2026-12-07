@@ -13,7 +13,7 @@
 | manifest 声明 | `manifest.json` | `id=cmspro.vhost`；声明独立「应用设置」菜单、两组配置与两项权限 |
 | 应用图标 | `icon.svg` | 120×120 精致 SVG（渐变底板 + 服务器机架 + 站点窗口），无外部资源 |
 | ServiceProvider | `ServiceProvider.php` | `register()` 注册能力/客户端容器绑定；`boot()` 注册后台路由与视图命名空间 |
-| 后台设置页 | `Views/Admin/settings/index.blade.php` | 连接设置 / 调用设置双 Tab，字段说明由名称右侧提示图标承载，保存栏固定底部 |
+| 后台设置页 | `Views/Admin/settings/index.blade.php` | 连接设置 / 调用设置双 Tab（Layui 栅格 + 标签防折行），字段说明由名称右侧提示图标承载，保存栏固定底部 |
 | 配置组三向同步 | `Install.php` | `seedDefaultConfigs()` 以 manifest 为基准同步，已存在项保留用户 value；卸载可逆转义清理 |
 | 权限体系 | `manifest.json` + `SettingController` | `cmspro.vhost.setting.view/edit`，后端逐接口校验，前端 `data-permission` 仅做体验优化 |
 | 配置隔离 | `Config/vhost.php` | 通过 `apps.cmspro.vhost` 读取默认参数；用户设置落 `config_items`，前缀 `app_cmspro_vhost_` |
