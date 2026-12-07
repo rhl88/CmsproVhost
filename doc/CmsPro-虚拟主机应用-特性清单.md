@@ -1,16 +1,18 @@
 # CmsPro 虚拟主机应用 · 特性清单
 
-> 应用版本：1.1.0（应用 ID：`cmspro.vhost`）
+> 应用版本：1.2.0（应用 ID：`cmspro.vhost`）
 
 ## 应用定位
 
-轻量桥接应用，无数据库表，提供独立的「应用设置」后台页面。把 CmsProPC 控制面板（Windows 常驻服务，默认 `127.0.0.1:9502`）开放的 `/host/v1/*` 接口封装成统一客户端，并向 `CmsproSaas` 注册面板驱动，使 Saas 可以像调度宝塔面板一样调度 CmsProPC 节点。
+轻量桥接应用，无数据库表，提供独立的「站点管理」与「应用设置」后台页面。把 CmsProPC 控制面板（Windows 常驻服务，默认 `127.0.0.1:9502`）开放的 `/host/v1/*` 接口封装成统一客户端，并向 `CmsproSaas` 注册面板驱动，使 Saas 可以像调度宝塔面板一样调度 CmsProPC 节点。
 
 ## 覆盖的框架特性
 
 | 框架特性 | 本应用实现位置 | 说明 |
 | --- | --- | --- |
-| manifest 声明 | `manifest.json` | `id=cmspro.vhost`；声明独立「应用设置」菜单、两组配置与两项权限 |
+| manifest 声明 | `manifest.json` | `id=cmspro.vhost`；声明「站点管理」「应用设置」两个独立菜单、两组配置与四项权限 |
+| 站点管理 | `Controllers/Admin/SiteController.php`、`Views/Admin/sites/index.blade.php` | 实时读取 CmsProPC 站点列表，支持搜索、分页、启停与删除；危险操作二次确认 |
+| 密钥加密 | `Services/VhostConnectionService.php` | 接口密钥落库 `Crypt::encryptString`、读取解密，明文仅在设置页回显 |
 | 应用图标 | `icon.svg` | 120×120 精致 SVG（渐变底板 + 服务器机架 + 站点窗口），无外部资源 |
 | ServiceProvider | `ServiceProvider.php` | `register()` 注册能力/客户端容器绑定；`boot()` 注册后台路由与视图命名空间 |
 | 后台设置页 | `Views/Admin/settings/index.blade.php` | 连接设置 / 调用设置双 Tab（Layui 栅格 + 标签防折行），字段说明由名称右侧提示图标承载，保存栏固定底部 |

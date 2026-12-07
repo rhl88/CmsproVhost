@@ -59,6 +59,12 @@
                                 </div>
                             </div>
                             <div class="layui-form-item">
+                                <label class="layui-form-label">接口密钥<i class="layui-icon layui-icon-tips field-tips" data-tips="CmsProPC 控制面板右上角「设置」中复制的 API 密钥；落库加密、此处明文回显；站点管理调用接口必需"></i></label>
+                                <div class="layui-input-block">
+                                    <input type="text" name="api_key" class="layui-input" placeholder="请输入接口密钥" autocomplete="off" maxlength="500">
+                                </div>
+                            </div>
+                            <div class="layui-form-item">
                                 <label class="layui-form-label">超时秒数<i class="layui-icon layui-icon-tips field-tips" data-tips="单次 API 请求最长等待秒数，范围 1-300；站点安装等慢操作可适当调大"></i></label>
                                 <div class="layui-input-inline" style="width:180px;">
                                     <input type="number" name="timeout" class="layui-input" placeholder="请输入超时秒数" min="1" max="300" autocomplete="off">
@@ -104,7 +110,7 @@
 layui.use(['form', 'layer', 'element', 'jquery'], function () {
     var form = layui.form, layer = layui.layer, element = layui.element, $ = layui.jquery;
     var API = { get: '/admin/cmspro/vhost/api/settings', save: '/admin/cmspro/vhost/api/settings' };
-    var FIELDS = ['default_api_url', 'timeout', 'retry', 'preferred_php'];
+    var FIELDS = ['default_api_url', 'api_key', 'timeout', 'retry', 'preferred_php'];
     var saving = false;
 
     $.ajaxSetup({

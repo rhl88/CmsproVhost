@@ -4,6 +4,7 @@ namespace App\Apps\CmsproVhost\Tests\Feature;
 
 use App\Apps\CmsproVhost\Tests\VhostTestCase;
 use App\Models\ConfigItem;
+use Illuminate\Support\Facades\Crypt;
 
 /**
  * 应用设置页与读写接口回归。
@@ -135,6 +136,21 @@ class VhostSettingTest extends VhostTestCase
 
         $this->assertNull(ConfigItem::where('code', 'app_cmspro_vhost_unknown_field')->first());
         $this->assertSame('90', $this->value('timeout'));
+    }
+
+    public function test_api_key_is_encrypted_at_rest_and_plain_on_read(): void
+    {
+        $this->actingAdmin();
+
+        $this->postJson(self::BASE . '/api/settings', ['api_key' => 'secret-key-123'])
+            ->assertOk()
+            ->assertJsonPath('code', 0);
+
+        $stored = (string) ConfigItem::where('code', 'app_cmspro_vhost_api_key')->value('value');
+        $this->assertNotSame('secret-key-123', $stored);
+        $this->assertSame('secret-key-123', Crypt::decryptString($stored));
+        $this->getJson(self::BASE . '/api/settings')
+            ->assertJsonPath('data.config.api_key', 'secret-key-123');
     }
 
     /** 常见问题第 1 章回归：普通 post() 不带 JSON Accept 头时不得 302 */

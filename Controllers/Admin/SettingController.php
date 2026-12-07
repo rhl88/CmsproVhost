@@ -6,6 +6,7 @@ use App\Http\Responses\ApiResponse;
 use App\Models\ConfigGroup;
 use App\Models\ConfigItem;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Http\Request;
 use Throwable;
 
@@ -20,8 +21,12 @@ class SettingController extends BaseController
     private const CONFIG_PREFIX = 'app_cmspro_vhost_';
 
     /** 配置项 → 所属配置组（与 manifest.json config_groups 一致） */
+    /** 敏感配置项：落库加密、读取解密后明文回显（F58 与 S6 兼顾） */
+    private const ENCRYPTED_KEYS = ['api_key'];
+
     private const ITEM_GROUPS = [
         'default_api_url' => 'vhost_basic',
+        'api_key' => 'vhost_basic',
         'timeout' => 'vhost_basic',
         'retry' => 'vhost_basic',
         'preferred_php' => 'vhost_call',
@@ -29,7 +34,7 @@ class SettingController extends BaseController
 
     /** 允许保存的配置项白名单，禁止接收 $request->all() */
     private const ALLOWED_KEYS = [
-        'default_api_url', 'timeout', 'retry', 'preferred_php',
+        'default_api_url', 'api_key', 'timeout', 'retry', 'preferred_php',
     ];
 
     public function index()
@@ -52,7 +57,16 @@ class SettingController extends BaseController
         try {
             foreach (self::ALLOWED_KEYS as $key) {
                 $value = ConfigItem::where('code', self::CONFIG_PREFIX . $key)->value('value');
-                $config[$key] = $value === null ? '' : (string) $value;
+                $value = $value === null ? '' : (string) $value;
+                if ($value !== '' && in_array($key, self::ENCRYPTED_KEYS, true)) {
+                    try {
+                        $value = Crypt::decryptString($value);
+                    } catch (Throwable) {
+                        // 历史明文或密钥变更导致无法解密时按空处理，不把密文暴露给页面
+                        $value = '';
+                    }
+                }
+                $config[$key] = $value;
             }
         } catch (Throwable $e) {
             return response()->json(ApiResponse::error(50001, '配置读取失败：' . $e->getMessage()));
@@ -73,11 +87,13 @@ class SettingController extends BaseController
 
         $validated = $request->validate([
             'default_api_url' => 'nullable|string|max:255',
+            'api_key' => 'nullable|string|max:500',
             'timeout' => 'nullable|integer|min:1|max:300',
             'retry' => 'nullable|integer|min:0|max:5',
             'preferred_php' => 'nullable|string|size:2|regex:/^[0-9]{2}$/',
         ], [], [
             'default_api_url' => '接口地址',
+            'api_key' => '接口密钥',
             'timeout' => '超时秒数',
             'retry' => '重试次数',
             'preferred_php' => '默认版本',
@@ -107,6 +123,10 @@ class SettingController extends BaseController
             $manifestItems = $this->manifestItemDefinitions();
 
             foreach ($payload as $key => $value) {
+                $storedValue = (string) $value;
+                if (in_array($key, self::ENCRYPTED_KEYS, true)) {
+                    $storedValue = Crypt::encryptString($storedValue);
+                }
                 $code = self::CONFIG_PREFIX . $key;
                 $groupCode = self::CONFIG_PREFIX . (self::ITEM_GROUPS[$key] ?? 'vhost_basic');
                 $groupId = (int) ($groupIds[$groupCode] ?? 0);
@@ -116,7 +136,7 @@ class SettingController extends BaseController
 
                 $item = ConfigItem::where('code', $code)->where('group_id', $groupId)->first();
                 if ($item !== null) {
-                    $item->update(['value' => (string) $value]);
+                    $item->update(['value' => $storedValue]);
                     continue;
                 }
 
@@ -127,7 +147,7 @@ class SettingController extends BaseController
                     'group_id' => $groupId,
                     'name' => (string) ($definition['title'] ?? $key),
                     'type' => (string) ($definition['type'] ?? 'text'),
-                    'value' => (string) $value,
+                    'value' => $storedValue,
                     'tips' => (string) ($definition['tips'] ?? ''),
                     'sort' => (int) ($definition['sort'] ?? 90),
                     'status' => 1,

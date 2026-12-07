@@ -2,7 +2,7 @@
     "id": "cmspro.vhost",
     "name": "虚拟主机",
     "description": "CmsProPC 虚拟主机桥接应用：封装控制面板 API，为 CmsproSaas 提供站点、数据库、文件与服务的统一调度能力。",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "author": "CmsPro",
     "author_url": "https://www.cmspro.cn",
     "icon": "fa fa-server",
@@ -25,11 +25,18 @@
             "order": 92,
             "children": [
                 {
+                    "title": "站点管理",
+                    "icon": "fa fa-list",
+                    "path": "/admin/cmspro/vhost/sites",
+                    "code": "admin_cmspro_vhost_sites",
+                    "order": 1
+                },
+                {
                     "title": "应用设置",
                     "icon": "fa fa-cog",
                     "path": "/admin/cmspro/vhost/settings",
                     "code": "admin_cmspro_vhost_settings",
-                    "order": 1
+                    "order": 2
                 }
             ]
         }
@@ -48,12 +55,20 @@
                     "sort": 1
                 },
                 {
+                    "name": "api_key",
+                    "title": "接口密钥",
+                    "type": "text",
+                    "value": "",
+                    "tips": "CmsProPC 控制面板「设置」中复制的 API 密钥，落库加密、页面明文回显；站点管理调用接口必需",
+                    "sort": 2
+                },
+                {
                     "name": "timeout",
                     "title": "超时秒数",
                     "type": "number",
                     "value": "30",
                     "tips": "单次 API 请求最长等待秒数，网络较慢或站点安装耗时可调大",
-                    "sort": 2
+                    "sort": 3
                 },
                 {
                     "name": "retry",
@@ -61,7 +76,7 @@
                     "type": "number",
                     "value": "1",
                     "tips": "请求失败后的额外尝试次数，0 表示不重试",
-                    "sort": 3
+                    "sort": 4
                 }
             ]
         },
@@ -81,6 +96,14 @@
         }
     ],
     "permissions": [
+        {
+            "code": "cmspro.vhost.site.view",
+            "name": "查看站点"
+        },
+        {
+            "code": "cmspro.vhost.site.operate",
+            "name": "管理站点"
+        },
         {
             "code": "cmspro.vhost.setting.view",
             "name": "查看应用设置"
