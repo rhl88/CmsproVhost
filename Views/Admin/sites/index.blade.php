@@ -203,14 +203,18 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
 
                     $('#fCancel').on('click', function () { layer.closeAll(); });
 
-                    if (!isEdit && meta.sites_path) {
-                        var root = String(meta.sites_path).replace(/[\\\/]+$/, '');
-                        $('#f_domain').on('blur', function () {
-                            var domain = $.trim($(this).val());
-                            if (domain && !$.trim($('#f_path').val())) {
-                                $('#f_path').val(root + '/' + domain);
-                            }
-                        });
+                    if (!isEdit) {
+                        // 应用设置里的「网站路径」优先；未配置时回落到面板返回的站点根目录
+                        var root = String(meta.site_root || meta.sites_path || '').replace(/[\\\/]+$/, '');
+                        if (root) {
+                            var sep = root.indexOf('\\') >= 0 ? '\\' : '/';
+                            $('#f_domain').on('blur', function () {
+                                var domain = $.trim($(this).val());
+                                if (domain && !$.trim($('#f_path').val())) {
+                                    $('#f_path').val(root + sep + domain);
+                                }
+                            });
+                        }
                     }
                 }
             });

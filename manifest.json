@@ -91,6 +91,14 @@
                     "value": "83",
                     "tips": "新建站点默认使用的 PHP 两位版本编码，如 82 表示 PHP 8.2",
                     "sort": 2
+                },
+                {
+                    "name": "site_root",
+                    "title": "网站路径",
+                    "type": "text",
+                    "value": "",
+                    "tips": "仅用于站点管理新增站点时自动填充站点目录：如填 E:\\wwwroot，域名 xxx.com 将生成 E:\\wwwroot\\xxx.com；留空则使用面板返回的站点根目录",
+                    "sort": 3
                 }
             ]
         }

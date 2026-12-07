@@ -43,6 +43,7 @@ class VhostSettingTest extends VhostTestCase
             ->assertSee('应用设置')
             ->assertSee('连接设置')
             ->assertSee('调用设置')
+            ->assertSee('网站路径')
             ->assertSee('field-tips');
     }
 
@@ -123,6 +124,39 @@ class VhostSettingTest extends VhostTestCase
         $this->postJson(self::BASE . '/api/settings', ['retry' => 0])
             ->assertOk()->assertJsonPath('code', 0);
         $this->assertSame('0', $this->value('retry'));
+    }
+
+    public function test_save_config_persists_site_root_with_backslashes(): void
+    {
+        $this->actingAdmin();
+
+        $this->postJson(self::BASE . '/api/settings', ['site_root' => 'E:\\wwwroot'])
+            ->assertOk()->assertJsonPath('code', 0);
+
+        $this->assertSame('E:\\wwwroot', $this->value('site_root'));
+
+        $this->getJson(self::BASE . '/api/settings')
+            ->assertJsonPath('data.config.site_root', 'E:\\wwwroot');
+    }
+
+    public function test_save_config_trims_trailing_separator_of_site_root(): void
+    {
+        $this->actingAdmin();
+
+        $this->postJson(self::BASE . '/api/settings', ['site_root' => 'E:\\wwwroot\\'])
+            ->assertOk()->assertJsonPath('code', 0);
+
+        $this->assertSame('E:\\wwwroot', $this->value('site_root'));
+    }
+
+    public function test_save_config_rejects_relative_site_root(): void
+    {
+        $this->actingAdmin();
+
+        $this->postJson(self::BASE . '/api/settings', ['site_root' => 'wwwroot/sites'])
+            ->assertOk()->assertJsonPath('code', 40001);
+
+        $this->assertSame('', $this->value('site_root'));
     }
 
     public function test_save_config_ignores_unknown_keys(): void

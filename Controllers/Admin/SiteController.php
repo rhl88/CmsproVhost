@@ -46,27 +46,30 @@ class SiteController extends BaseController
             return $this->forbidden('管理站点');
         }
 
-        $preferred = '83';
+        $config = ['preferred_php' => '83', 'site_root' => ''];
         try {
-            $preferred = (string) (VhostConnectionService::config()['preferred_php'] ?: '83');
+            $config = VhostConnectionService::config();
         } catch (Throwable) {
         }
 
+        $data = [
+            'php_versions' => [],
+            'sites_path' => '',
+            // 应用设置里的「网站路径」优先，留空时前端回落到面板站点根目录
+            'site_root' => (string) ($config['site_root'] ?? ''),
+            'preferred_php' => (string) (($config['preferred_php'] ?? '') ?: '83'),
+        ];
+
         try {
             $client = VhostConnectionService::client();
+            $data['php_versions'] = $client->phpVersions();
+            $data['sites_path'] = (string) ($client->sitesPath() ?? '');
 
-            return response()->json(ApiResponse::success([
-                'php_versions' => $client->phpVersions(),
-                'sites_path' => (string) ($client->sitesPath() ?? ''),
-                'preferred_php' => $preferred,
-            ]));
+            return response()->json(ApiResponse::success($data));
         } catch (Throwable $e) {
-            return response()->json(ApiResponse::success([
-                'php_versions' => [],
-                'sites_path' => '',
-                'preferred_php' => $preferred,
-                'warning' => $e->getMessage(),
-            ], '面板信息读取失败，可手动填写'));
+            $data['warning'] = $e->getMessage();
+
+            return response()->json(ApiResponse::success($data, '面板信息读取失败，可手动填写'));
         }
     }
 

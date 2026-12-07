@@ -154,4 +154,20 @@ class VhostSiteCrudTest extends VhostTestCase
             ->assertJsonPath('code', 0)
             ->assertJsonPath('data.php_versions', []);
     }
+
+    public function test_meta_prefers_configured_site_root_over_panel_path(): void
+    {
+        $this->actingAdmin();
+        ConfigItem::where('code', 'app_cmspro_vhost_site_root')->update(['value' => 'E:\\wwwroot']);
+
+        Http::fake([
+            '*/host/v1/php/versions' => Http::response(['ok' => true, 'data' => []]),
+            '*/host/v1/sites-path' => Http::response(['ok' => true, 'data' => 'D:/CmsProPc/www']),
+        ]);
+
+        $this->getJson(self::BASE . '/api/sites/meta')
+            ->assertOk()
+            ->assertJsonPath('data.site_root', 'E:\\wwwroot')
+            ->assertJsonPath('data.sites_path', 'D:/CmsProPc/www');
+    }
 }

@@ -20,7 +20,7 @@ class VhostConnectionService
     public static function config(): array
     {
         $config = [];
-        foreach (['default_api_url', 'api_key', 'timeout', 'retry', 'preferred_php'] as $key) {
+        foreach (['default_api_url', 'api_key', 'timeout', 'retry', 'preferred_php', 'site_root'] as $key) {
             $raw = ConfigItem::where('code', self::PREFIX . $key)->value('value');
             $config[$key] = $raw === null ? '' : (string) $raw;
         }
@@ -30,6 +30,9 @@ class VhostConnectionService
             : (string) config('apps.cmspro.vhost.default_api_url', 'http://127.0.0.1:9502');
         $config['timeout'] = (int) ($config['timeout'] !== '' ? $config['timeout'] : config('apps.cmspro.vhost.timeout', 30));
         $config['retry'] = (int) ($config['retry'] !== '' ? $config['retry'] : config('apps.cmspro.vhost.retry', 1));
+        $config['site_root'] = trim((string) ($config['site_root'] !== ''
+            ? $config['site_root']
+            : config('apps.cmspro.vhost.site_root', '')));
 
         if ($config['api_key'] !== '') {
             try {

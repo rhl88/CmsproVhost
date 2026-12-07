@@ -90,6 +90,12 @@
                                     <input type="text" name="preferred_php" class="layui-input" placeholder="请输入默认版本" maxlength="2" autocomplete="off">
                                 </div>
                             </div>
+                            <div class="layui-form-item">
+                                <label class="layui-form-label">网站路径<i class="layui-icon layui-icon-tips field-tips" data-tips="仅用于「站点管理」新增站点时自动填充站点目录：如填 E:\wwwroot，域名 xxx.com 生成 E:\wwwroot\xxx.com；留空则用面板返回的站点根目录"></i></label>
+                                <div class="layui-input-block">
+                                    <input type="text" name="site_root" class="layui-input" placeholder="如 E:\wwwroot" autocomplete="off" maxlength="255">
+                                </div>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -116,7 +122,7 @@
 layui.use(['form', 'layer', 'element', 'jquery'], function () {
     var form = layui.form, layer = layui.layer, element = layui.element, $ = layui.jquery;
     var API = { get: '/admin/cmspro/vhost/api/settings', save: '/admin/cmspro/vhost/api/settings' };
-    var FIELDS = ['default_api_url', 'api_key', 'timeout', 'retry', 'preferred_php'];
+    var FIELDS = ['default_api_url', 'api_key', 'timeout', 'retry', 'preferred_php', 'site_root'];
     var saving = false;
 
     $.ajaxSetup({

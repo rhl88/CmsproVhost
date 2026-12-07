@@ -30,11 +30,12 @@ class SettingController extends BaseController
         'timeout' => 'vhost_basic',
         'retry' => 'vhost_basic',
         'preferred_php' => 'vhost_call',
+        'site_root' => 'vhost_call',
     ];
 
     /** 允许保存的配置项白名单，禁止接收 $request->all() */
     private const ALLOWED_KEYS = [
-        'default_api_url', 'api_key', 'timeout', 'retry', 'preferred_php',
+        'default_api_url', 'api_key', 'timeout', 'retry', 'preferred_php', 'site_root',
     ];
 
     public function index()
@@ -91,12 +92,14 @@ class SettingController extends BaseController
             'timeout' => 'nullable|integer|min:1|max:300',
             'retry' => 'nullable|integer|min:0|max:5',
             'preferred_php' => 'nullable|string|size:2|regex:/^[0-9]{2}$/',
+            'site_root' => 'nullable|string|max:255',
         ], [], [
             'default_api_url' => '接口地址',
             'api_key' => '接口密钥',
             'timeout' => '超时秒数',
             'retry' => '重试次数',
             'preferred_php' => '默认版本',
+            'site_root' => '网站路径',
         ]);
 
         $payload = array_intersect_key($validated, array_flip(self::ALLOWED_KEYS));
@@ -116,6 +119,22 @@ class SettingController extends BaseController
         if (array_key_exists('default_api_url', $payload)
             && ! preg_match('#^https?://[^\s]+$#i', trim((string) $payload['default_api_url']))) {
             return response()->json(ApiResponse::error(40001, '接口地址需包含协议与端口，如 http://127.0.0.1:9502'));
+        }
+
+        // 网站路径必须是绝对路径，且去掉尾部多余分隔符，避免拼接站点目录时出现双斜杠
+        if (array_key_exists('site_root', $payload)) {
+            $siteRoot = trim((string) $payload['site_root']);
+            if ($siteRoot !== ''
+                && ! preg_match('#^[A-Za-z]:[\\\\/]#', $siteRoot)
+                && ! str_starts_with($siteRoot, '/')) {
+                return response()->json(ApiResponse::error(40001, '网站路径需为绝对路径，如 E:\\wwwroot'));
+            }
+
+            $siteRoot = rtrim($siteRoot, "\\/");
+            if (preg_match('/^[A-Za-z]:$/', $siteRoot)) {
+                $siteRoot .= '\\';
+            }
+            $payload['site_root'] = $siteRoot;
         }
 
         try {
