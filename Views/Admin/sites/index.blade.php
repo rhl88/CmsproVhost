@@ -12,6 +12,13 @@
     @include('admin.partials.permission-script')
     <style>
         .layui-table-cell { height: auto; line-height: 24px; }
+        /* 字段说明由名称右侧提示图标承载，不铺灰字（U60/U62） */
+        .field-tips { font-size: 14px; color: #5f5f5f; cursor: help; margin-left: 4px; vertical-align: middle; }
+        .field-tips:hover { color: #1e9fff; }
+        .site-form-body { padding: 18px 22px 0; }
+        .site-form-body .layui-form-label { width: 84px; white-space: nowrap; }
+        .site-form-body .layui-input-block { margin-left: 114px; }
+        .site-form-foot { text-align: right; padding: 4px 22px 18px; }
     </style>
 </head>
 <body>
@@ -28,6 +35,12 @@
                 <div class="layui-inline">
                     <button type="submit" class="layui-btn layui-btn-sm layui-btn-normal" lay-submit lay-filter="searchBtn">查询</button>
                     <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="btnReset">重置</button>
+                </div>
+                <div class="layui-inline" style="float:right;margin-right:0;">
+                    <button type="button" class="layui-btn layui-btn-sm layui-btn-normal" id="btnAdd"
+                            data-permission="cmspro.vhost.site.operate">
+                        <i class="fa fa-plus"></i> 添加站点
+                    </button>
                 </div>
             </form>
         </div>
@@ -62,6 +75,7 @@
 <script type="text/html" id="opsTpl">
 @verbatim
 <div>
+    <a class="layui-btn layui-btn-xs layui-btn-primary" lay-event="edit" data-permission="cmspro.vhost.site.operate">编辑</a>
     <a class="layui-btn layui-btn-xs" lay-event="start" data-permission="cmspro.vhost.site.operate">启动</a>
     <a class="layui-btn layui-btn-xs" lay-event="stop" data-permission="cmspro.vhost.site.operate">停止</a>
     <a class="layui-btn layui-btn-xs layui-btn-danger" lay-event="del" data-permission="cmspro.vhost.site.operate">删除</a>
@@ -89,6 +103,120 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
         });
     }
 
+    // 前端权限只做体验优化，后端每个接口仍单独校验（U34）
+    function hidePermButtons() {
+        $('[data-permission]').each(function () {
+            var code = $(this).data('permission');
+            if (typeof window.hasPermission === 'function' && !window.hasPermission(code)) $(this).hide();
+        });
+    }
+
+    function esc(value) {
+        return String(value == null ? '' : value).replace(/[&<>"']/g, function (c) {
+            return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+        });
+    }
+
+    // 面板元信息按需加载一次：站点根目录 + 已装 PHP 版本；失败降级为手动填写
+    var META = null;
+    function loadMeta(cb) {
+        if (META) { cb(META); return; }
+        $.get(API + '/meta', function (res) {
+            META = (res && res.code === 0 && res.data) ? res.data
+                : { php_versions: [], sites_path: '', preferred_php: '' };
+            cb(META);
+        }).fail(function () {
+            META = { php_versions: [], sites_path: '', preferred_php: '' };
+            cb(META);
+        });
+    }
+
+    function versionOptions(meta, selected) {
+        return (meta.php_versions || []).map(function (v) {
+            var val = String(v.version || '');
+            return '<option value="' + esc(val) + '"' + (val === String(selected) ? ' selected' : '') + '>'
+                + esc(v.name || ('PHP ' + val)) + '</option>';
+        }).join('');
+    }
+
+    function buildForm(isEdit, row, meta) {
+        var php = isEdit ? (row.php_version || '') : (meta.preferred_php || '');
+        var html = '<form class="layui-form" id="siteForm" lay-filter="siteForm">'
+            + '<input type="hidden" name="id" value="' + (isEdit ? esc(row.id) : '') + '">'
+            + '<div class="site-form-body">';
+
+        html += '<div class="layui-form-item">'
+            + '<label class="layui-form-label">域名<i class="layui-icon layui-icon-tips field-tips" data-tips="'
+            + (isEdit ? '主域名创建后不可修改，需更换请删除站点后重建' : '站点主域名，不含协议与路径，如 example.com')
+            + '"></i></label><div class="layui-input-block">'
+            + (isEdit
+                ? '<input type="text" class="layui-input" value="' + esc(row.name) + '" readonly>'
+                : '<input type="text" id="f_domain" name="domain" class="layui-input" lay-verify="required" placeholder="如 example.com" autocomplete="off" maxlength="255">')
+            + '</div></div>';
+
+        if (!isEdit) {
+            html += '<div class="layui-form-item">'
+                + '<label class="layui-form-label">站点目录<i class="layui-icon layui-icon-tips field-tips" data-tips="面板站点根目录下的绝对路径，需含盘符；填域名后自动拼接，可手动修改"></i></label>'
+                + '<div class="layui-input-block">'
+                + '<input type="text" id="f_path" name="path" class="layui-input" lay-verify="required" placeholder="如 D:/www/example.com" autocomplete="off" maxlength="255">'
+                + '</div></div>';
+        } else {
+            html += '<div class="layui-form-item">'
+                + '<label class="layui-form-label">运行目录<i class="layui-icon layui-icon-tips field-tips" data-tips="相对站点根目录的入口目录，如 /public；留空表示不修改"></i></label>'
+                + '<div class="layui-input-block">'
+                + '<input type="text" id="f_run" class="layui-input" placeholder="如 /public，留空不修改" autocomplete="off" maxlength="255">'
+                + '</div></div>';
+        }
+
+        html += '<div class="layui-form-item">'
+            + '<label class="layui-form-label">PHP版本<i class="layui-icon layui-icon-tips field-tips" data-tips="面板已安装的两位版本编码，如 83 表示 PHP 8.3"></i></label>'
+            + '<div class="layui-input-block">'
+            + '<input type="text" id="f_php" name="php_version" class="layui-input" list="f_php_list" placeholder="两位编码，如 83" autocomplete="off" maxlength="2" value="' + esc(php) + '">'
+            + '<datalist id="f_php_list">' + versionOptions(meta, php) + '</datalist>'
+            + '</div></div>';
+
+        if (!isEdit) {
+            html += '<div class="layui-form-item">'
+                + '<label class="layui-form-label">备注<i class="layui-icon layui-icon-tips field-tips" data-tips="可选，便于识别站点用途"></i></label>'
+                + '<div class="layui-input-block"><input type="text" name="ps" class="layui-input" maxlength="255" placeholder="可选" autocomplete="off"></div>'
+                + '</div>';
+        }
+
+        html += '</div><div class="site-form-foot">'
+            + '<button type="button" class="layui-btn layui-btn-primary layui-btn-sm" id="fCancel">取消</button>'
+            + '<button type="submit" class="layui-btn layui-btn-normal layui-btn-sm" lay-submit lay-filter="siteSave">保存</button>'
+            + '</div></form>';
+
+        return html;
+    }
+
+    function openForm(isEdit, row) {
+        loadMeta(function (meta) {
+            layer.open({
+                type: 1,
+                title: isEdit ? '编辑站点 · ' + (row.name || row.id) : '添加站点',
+                area: ['540px', 'auto'],
+                shadeClose: false,
+                content: buildForm(isEdit, row, meta),
+                success: function () {
+                    form.render(null, 'siteForm');
+
+                    $('#fCancel').on('click', function () { layer.closeAll(); });
+
+                    if (!isEdit && meta.sites_path) {
+                        var root = String(meta.sites_path).replace(/[\\\/]+$/, '');
+                        $('#f_domain').on('blur', function () {
+                            var domain = $.trim($(this).val());
+                            if (domain && !$.trim($('#f_path').val())) {
+                                $('#f_path').val(root + '/' + domain);
+                            }
+                        });
+                    }
+                }
+            });
+        });
+    }
+
     table.render({
         elem: '#siteTable',
         url: API,
@@ -110,15 +238,21 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
             { field: 'php_version', title: 'PHP', width: 90 },
             { field: 'status', title: '状态', width: 100, templet: '#statusTpl' },
             { field: 'run_path', title: '运行目录', width: 120 },
-            { title: '操作', width: 170, fixed: 'right', templet: '#opsTpl' }
+            { title: '操作', width: 230, fixed: 'right', templet: '#opsTpl' }
         ]],
         done: function () {
-            $('[data-permission]').each(function () {
-                var code = $(this).data('permission');
-                if (typeof window.hasPermission === 'function' && !window.hasPermission(code)) $(this).hide();
-            });
+            hidePermButtons();
         }
     });
+
+    // 名称右侧提示图标：悬停显示字段用途，移开即关闭（U62）
+    $(document).on('mouseenter', '.field-tips', function () {
+        layer.tips($(this).attr('data-tips'), this, { tips: [1, '#5f5f5f'], time: 8000, maxWidth: 320 });
+    }).on('mouseleave', '.field-tips', function () {
+        layer.closeAll('tips');
+    });
+
+    $('#btnAdd').on('click', function () { openForm(false, {}); });
 
     form.on('submit(searchBtn)', function () { reloadTable(); return false; });
     $('#btnReset').on('click', function () { $('#keyword').val(''); reloadTable(); });
@@ -149,12 +283,78 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
         });
     }
 
+    // 新增 / 编辑共用提交：无 id 走 POST 新增，有 id 走 PUT 修改
+    form.on('submit(siteSave)', function (data) {
+        if (busy) { return false; }
+
+        var field = data.field;
+        var id = $.trim(field.id || '');
+        var isEdit = id !== '';
+        var payload, url, method;
+
+        if (isEdit) {
+            payload = {
+                php_version: $.trim(field.php_version || ''),
+                run_path: $.trim($('#f_run').val() || '')
+            };
+            if (!payload.php_version && !payload.run_path) {
+                layer.msg('没有需要修改的内容', { icon: 0 });
+                return false;
+            }
+            url = API + '/' + id;
+            method = 'PUT';
+        } else {
+            payload = {
+                domain: $.trim(field.domain || ''),
+                path: $.trim(field.path || ''),
+                php_version: $.trim(field.php_version || ''),
+                ps: $.trim(field.ps || '')
+            };
+            url = API;
+            method = 'POST';
+        }
+
+        busy = true;
+        var loadIdx = layer.load();
+        $.ajax({
+            url: url, type: method, dataType: 'json',
+            contentType: 'application/json', data: JSON.stringify(payload),
+            success: function (res) {
+                layer.close(loadIdx);
+                if (res.code === 0) {
+                    layer.closeAll();
+                    layer.msg(res.message || '保存成功', { icon: 1 });
+                    reloadTable();
+                } else {
+                    layer.msg(res.message || '保存失败', { icon: 2, time: 2500 });
+                }
+            },
+            error: function (xhr) {
+                layer.close(loadIdx);
+                if (xhr.status === 401) { return; }
+                var msg = '请求失败';
+                try {
+                    var body = JSON.parse(xhr.responseText) || {};
+                    msg = body.message || (body.errors ? Object.values(body.errors)[0][0] : msg);
+                } catch (e) {}
+                layer.msg(msg, { icon: 2, time: 2500 });
+            },
+            complete: function () { busy = false; }
+        });
+
+        return false;
+    });
+
     table.on('toolbar(siteTable)', function (obj) {
         if (obj.event === 'refresh') { reloadTable(); }
     });
 
     table.on('tool(siteTable)', function (obj) {
         var data = obj.data;
+        if (obj.event === 'edit') {
+            openForm(true, data);
+            return;
+        }
         if (obj.event === 'start' || obj.event === 'stop') {
             operate(data.id, data.name, obj.event, obj.event === 'start' ? '启动' : '停止');
             return;
@@ -166,6 +366,9 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
             });
         }
     });
+
+    // 添加站点按钮不在表格内，需在页面初始化时单独按权限隐藏
+    hidePermButtons();
 });
 </script>
 </body>
