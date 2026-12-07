@@ -53,13 +53,19 @@
                     <div class="layui-tab-content">
                         <div class="layui-tab-item layui-show">
                             <div class="layui-form-item">
-                                <label class="layui-form-label">接口地址<i class="layui-icon layui-icon-tips field-tips" data-tips="CmsProPC 控制面板接口地址，需包含协议与端口；局域网节点填写内网 IP，默认 http://127.0.0.1:9502"></i></label>
+                                <label class="layui-form-label">接口地址<i class="layui-icon layui-icon-tips field-tips" data-tips="本节点 CmsProPC 控制面板地址，需包含协议与端口，默认 http://127.0.0.1:9502；对外转发接口固定把请求转发到该地址，不接受外部指定"></i></label>
                                 <div class="layui-input-block">
                                     <input type="text" name="default_api_url" class="layui-input" placeholder="请输入接口地址" autocomplete="off" maxlength="255">
                                 </div>
                             </div>
                             <div class="layui-form-item">
-                                <label class="layui-form-label">接口密钥<i class="layui-icon layui-icon-tips field-tips" data-tips="CmsProPC 控制面板右上角「设置」中复制的 API 密钥；落库加密、此处明文回显；站点管理调用接口必需"></i></label>
+                                <label class="layui-form-label">对外接口<i class="layui-icon layui-icon-tips field-tips" data-tips="在 CmsproSaas 新增或编辑面板节点时填入此地址；接口密钥填控制面板的 API 密钥，本应用不另设密钥、原样透传"></i></label>
+                                <div class="layui-input-block">
+                                    <input type="text" class="layui-input" value="{{ url('/api/cmspro/vhost') }}" readonly onclick="this.select()">
+                                </div>
+                            </div>
+                            <div class="layui-form-item">
+                                <label class="layui-form-label">接口密钥<i class="layui-icon layui-icon-tips field-tips" data-tips="CmsProPC 控制面板「设置」中复制的 API 密钥；仅本应用「站点管理」调用接口时使用；对外转发接口用 Saas 传来的密钥，与该项无关"></i></label>
                                 <div class="layui-input-block">
                                     <input type="text" name="api_key" class="layui-input" placeholder="请输入接口密钥" autocomplete="off" maxlength="500">
                                 </div>

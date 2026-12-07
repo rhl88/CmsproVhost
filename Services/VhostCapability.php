@@ -37,6 +37,8 @@ class VhostCapability
         'siteDelete' => '/host/v1/site/delete',
         'siteStart' => '/host/v1/site/start',
         'siteStop' => '/host/v1/site/stop',
+        'siteStopPage' => '/host/v1/site/stop-page',
+        'siteInfo' => '/host/v1/site/info',
         'sitePhpVersion' => '/host/v1/site/php-version',
         'siteRunPath' => '/host/v1/site/run-path',
         'siteRewrite' => '/host/v1/site/rewrite',

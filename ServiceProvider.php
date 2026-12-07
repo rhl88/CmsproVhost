@@ -58,6 +58,15 @@ class ServiceProvider extends BaseServiceProvider
             ->middleware(['web', 'auth:admin', 'permission:admin', ForceJsonResponse::class])
             ->name('cmspro.vhost.admin.')
             ->group(base_path(self::APP_PATH . '/Routes/admin.php'));
+
+        // 对外转发路由（服务端到服务端，供 CmsproSaas 节点调用）
+        // 不挂 web/api 组：无 Session、无 CSRF、无限流；鉴权由 X-Api-Key 透传给面板。
+        // 排除系统级非 www 跳转，避免 Saas 用裸域名调用时被 308 改写请求。
+        Route::prefix('api/cmspro/vhost')
+            ->middleware([])
+            ->withoutMiddleware([\App\Http\Middleware\ForceWwwRedirect::class])
+            ->name('cmspro.vhost.api.')
+            ->group(base_path(self::APP_PATH . '/Routes/host-api.php'));
     }
 
     protected function loadViews(): void
