@@ -1,0 +1,41 @@
+# CmsPro 虚拟主机应用 · 特性清单
+
+> 应用版本：1.1.0（应用 ID：`cmspro.vhost`）
+
+## 应用定位
+
+轻量桥接应用，无数据库表，提供独立的「应用设置」后台页面。把 CmsProPC 控制面板（Windows 常驻服务，默认 `127.0.0.1:9502`）开放的 `/host/v1/*` 接口封装成统一客户端，并向 `CmsproSaas` 注册面板驱动，使 Saas 可以像调度宝塔面板一样调度 CmsProPC 节点。
+
+## 覆盖的框架特性
+
+| 框架特性 | 本应用实现位置 | 说明 |
+| --- | --- | --- |
+| manifest 声明 | `manifest.json` | `id=cmspro.vhost`；声明独立「应用设置」菜单、两组配置与两项权限 |
+| 应用图标 | `icon.svg` | 120×120 精致 SVG（渐变底板 + 服务器机架 + 站点窗口），无外部资源 |
+| ServiceProvider | `ServiceProvider.php` | `register()` 注册能力/客户端容器绑定；`boot()` 注册后台路由与视图命名空间 |
+| 后台设置页 | `Views/Admin/settings/index.blade.php` | 连接设置 / 调用设置双 Tab，字段说明由名称右侧提示图标承载，保存栏固定底部 |
+| 配置组三向同步 | `Install.php` | `seedDefaultConfigs()` 以 manifest 为基准同步，已存在项保留用户 value；卸载可逆转义清理 |
+| 权限体系 | `manifest.json` + `SettingController` | `cmspro.vhost.setting.view/edit`，后端逐接口校验，前端 `data-permission` 仅做体验优化 |
+| 配置隔离 | `Config/vhost.php` | 通过 `apps.cmspro.vhost` 读取默认参数；用户设置落 `config_items`，前缀 `app_cmspro_vhost_` |
+| 命名空间隔离 | `App\Apps\CmsproVhost\` | 控制器、服务、异常、中间件、测试全部位于应用目录内 |
+| 单向依赖 | `Services/VhostApiException.php` | Saas 存在时继承其异常类型以兼容上层 `catch`，不存在时降级为 `RuntimeException`，不反向依赖框架 |
+| 应用测试 | `Tests/` | 能力单测 + 设置接口回归，不依赖真实网络 |
+| 打包排除 | `.exportignore` | 排除 `Tests/`、`.git/`，保留 `doc/` 与 `icon.svg` |
+
+## 能力面
+
+`Services/VhostApiClient.php` 实现与 `BtPanelClient` 一致的能力面，共 55 个公开方法，覆盖：
+
+- **系统**：`ping`、`phpVersions`、`phpConfig`、`phpCliPath`、`sitesPath`、`installedSoftNames`、`serviceStatus`、`startService`、`adminService`
+- **站点生命周期**：`addSite`、`findSite`、`sites`、`deleteSite`、`startSite`、`stopSite`、`restartSite`、`publishStopPage`、`setSitePhpVersion`、`siteRunPath` / `setSiteRunPath`、`siteRewrite` / `setSiteRewrite`、`siteConfig` / `saveSiteConfig`
+- **域名 / SSL / 子目录**：`siteDomains`、`addSiteDomain`、`deleteSiteDomain`、`siteSsl` / `setSiteSsl`、`siteDirBindings`、`addDirBinding`、`deleteDirBinding`
+- **备份**：`siteBackup`、`latestSiteBackup`、`latestDatabaseBackup`、`backupDatabase`
+- **数据库**：`addDatabase`、`findDatabase`、`setDatabasePassword`、`deleteDatabase`
+- **文件**：`createDir`、`deleteDir`、`deleteFile`、`copyFile`、`readFile`、`saveFile`、`fileList`、`uploadFile`、`downloadToFile`、`unzip`
+- **计划任务 / 查询**：`addCrontab`、`delCrontab`、`executeCrontabScript`、`crontabLogs`、`queryTable`
+
+## 安全边界
+
+- 调用仅使用 `X-Api-Key` 请求头传递密钥，密钥来自面板节点记录的 `api_sk`（加密落库，读取自动解密）。
+- 请求地址与密钥不写入日志；接口失败信息截断 200 字符后抛出。
+- CmsProPC 端路径类接口在 Go 层统一做「安装目录内」边界校验，阻止目录穿越。

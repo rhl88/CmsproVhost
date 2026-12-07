@@ -1,0 +1,93 @@
+{
+    "id": "cmspro.vhost",
+    "name": "虚拟主机",
+    "description": "CmsProPC 虚拟主机桥接应用：封装控制面板 API，为 CmsproSaas 提供站点、数据库、文件与服务的统一调度能力。",
+    "version": "1.1.0",
+    "author": "CmsPro",
+    "author_url": "https://www.cmspro.cn",
+    "icon": "fa fa-server",
+    "require": {
+        "php": ">=8.3",
+        "cmspro": ">=5.0.0"
+    },
+    "dependencies": {
+        "app_ids": [],
+        "versions": []
+    },
+    "providers": [
+        "ServiceProvider"
+    ],
+    "menus": [
+        {
+            "title": "虚拟主机",
+            "icon": "fa fa-server",
+            "code": "admin_cmspro_vhost",
+            "order": 92,
+            "children": [
+                {
+                    "title": "应用设置",
+                    "icon": "fa fa-cog",
+                    "path": "/admin/cmspro/vhost/settings",
+                    "code": "admin_cmspro_vhost_settings",
+                    "order": 1
+                }
+            ]
+        }
+    ],
+    "config_groups": [
+        {
+            "name": "vhost_basic",
+            "title": "连接设置",
+            "items": [
+                {
+                    "name": "default_api_url",
+                    "title": "接口地址",
+                    "type": "text",
+                    "value": "http://127.0.0.1:9502",
+                    "tips": "CmsProPC 控制面板接口地址，需包含协议与端口；局域网节点填写内网 IP",
+                    "sort": 1
+                },
+                {
+                    "name": "timeout",
+                    "title": "超时秒数",
+                    "type": "number",
+                    "value": "30",
+                    "tips": "单次 API 请求最长等待秒数，网络较慢或站点安装耗时可调大",
+                    "sort": 2
+                },
+                {
+                    "name": "retry",
+                    "title": "重试次数",
+                    "type": "number",
+                    "value": "1",
+                    "tips": "请求失败后的额外尝试次数，0 表示不重试",
+                    "sort": 3
+                }
+            ]
+        },
+        {
+            "name": "vhost_call",
+            "title": "调用设置",
+            "items": [
+                {
+                    "name": "preferred_php",
+                    "title": "默认版本",
+                    "type": "text",
+                    "value": "83",
+                    "tips": "新建站点默认使用的 PHP 两位版本编码，如 82 表示 PHP 8.2",
+                    "sort": 2
+                }
+            ]
+        }
+    ],
+    "permissions": [
+        {
+            "code": "cmspro.vhost.setting.view",
+            "name": "查看应用设置"
+        },
+        {
+            "code": "cmspro.vhost.setting.edit",
+            "name": "修改应用设置"
+        }
+    ]
+}

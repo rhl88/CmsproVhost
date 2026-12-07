@@ -1,0 +1,6 @@
+.env
+*.exe
+*.bak
+*.tmp
+venv/
+node_modules/

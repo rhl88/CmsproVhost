@@ -1,0 +1,567 @@
+<?php
+
+namespace App\Apps\CmsproVhost\Services;
+
+use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Support\Facades\Http;
+use Throwable;
+
+/**
+ * 虚拟主机 API 客户端（CmsProPC 控制面板驱动）。
+ *
+ * 本应用为轻量桥接应用：封装 CmsProPC 常驻控制面板（默认 127.0.0.1:9502）
+ * 开放的 /host/v1/* 接口，供 CmsproSaas 等上层应用通过能力注册调度。
+ * 鉴权使用面板「设置」中生成的 API 密钥（X-Api-Key 请求头），与面板 Cookie 体系隔离。
+ *
+ * 实现与宝塔面板客户端一致的能力面（站点/数据库/文件/计划任务/服务），
+ * 上层服务无需关心面板类型。Go 端统一返回 {ok, data, message}，
+ * 本类归一化 data 并按同一契约适配（null / bool / int / 数组）。
+ */
+class VhostApiClient
+{
+    private const DEFAULT_TIMEOUT = 30;
+
+    private const DEFAULT_RETRY = 1;
+
+    private string $baseUrl;
+
+    private string $apiKey;
+
+    private int $timeout;
+
+    private int $retry;
+
+    public function __construct(object $panel, int $timeout = self::DEFAULT_TIMEOUT, int $retry = self::DEFAULT_RETRY)
+    {
+        $this->baseUrl = rtrim(trim((string) $panel->api_url), '/');
+        // api_sk 由 Panel 模型的 encrypted cast 自动解密
+        $this->apiKey = (string) ($panel->api_sk ?? '');
+        $this->timeout = max(1, $timeout);
+        $this->retry = max(0, $retry);
+
+        if ($this->baseUrl === '') {
+            throw new VhostApiException('CmsProPC 面板接口地址为空，请先完善面板配置', 'init');
+        }
+        if ($this->apiKey === '') {
+            throw new VhostApiException('CmsProPC 面板 API 密钥为空，请在面板「设置」中复制密钥', 'init');
+        }
+    }
+
+    /**
+     * 统一请求入口：GET 走 query，POST 走 JSON；失败按配置重试。
+     * 返回接口 data 字段（无 data 时返回 null）。
+     */
+    private function request(string $path, array $params = [], bool $post = false): mixed
+    {
+        $url = $this->baseUrl . $path;
+        $lastError = '未知错误';
+
+        for ($attempt = 0; $attempt <= $this->retry; $attempt++) {
+            try {
+                /** @var PendingRequest $http */
+                $http = Http::timeout($this->timeout)
+                    ->withHeaders(['X-Api-Key' => $this->apiKey, 'Accept' => 'application/json'])
+                    ->withoutVerifying();
+                $response = $post ? $http->asJson()->post($url, $params) : $http->get($url, $params);
+
+                if (!$response->successful()) {
+                    throw new VhostApiException(
+                        'CmsProPC API HTTP ' . $response->status() . '：' . mb_substr($response->body(), 0, 200),
+                        $path
+                    );
+                }
+                $json = $response->json();
+                if (!is_array($json)) {
+                    throw new VhostApiException('CmsProPC API 返回格式异常', $path);
+                }
+                if (empty($json['ok'])) {
+                    throw new VhostApiException((string) ($json['message'] ?? 'CmsProPC API 调用失败'), $path);
+                }
+
+                return $json['data'] ?? null;
+            } catch (VhostApiException $e) {
+                throw $e;
+            } catch (Throwable $e) {
+                $lastError = $e->getMessage();
+            }
+        }
+
+        throw new VhostApiException('CmsProPC API 请求失败：' . $lastError, $path);
+    }
+
+    // ══ 系统 ══════════════════════════════════════════════════════════
+
+    public function ping(): array
+    {
+        $result = $this->request('/host/v1/ping', [], true);
+
+        return is_array($result) ? $result : [];
+    }
+
+    /** 返回两位编码数组（83=PHP 8.3） */
+    public function phpVersions(): array
+    {
+        $result = $this->request('/host/v1/php/versions');
+        if (!is_array($result)) {
+            return [];
+        }
+
+        $versions = [];
+        foreach ($result as $item) {
+            if (is_array($item)) {
+                $code = trim((string) ($item['version'] ?? ''));
+                if ($code === '' || $code === '00') {
+                    continue;
+                }
+                $versions[] = [
+                    'version' => $code,
+                    'name' => (string) ($item['name'] ?? 'php'),
+                    'status' => (bool) ($item['status'] ?? true),
+                ];
+                continue;
+            }
+            $code = trim((string) $item);
+            if ($code !== '' && $code !== '00') {
+                $versions[] = ['version' => $code, 'name' => 'PHP ' . $code, 'status' => true];
+            }
+        }
+
+        return $versions;
+    }
+
+    public function phpConfig(string $phpVersion): array
+    {
+        $result = $this->request('/host/v1/php/config', ['version' => $phpVersion]);
+
+        return is_array($result) ? $result : [];
+    }
+
+    /** @return array<string, true>|null */
+    public function installedSoftNames(): ?array
+    {
+        $result = $this->request('/host/v1/soft/installed');
+        if (!is_array($result)) {
+            return null;
+        }
+
+        $names = [];
+        foreach ($result as $name) {
+            $name = strtolower(trim((string) (is_array($name) ? ($name['name'] ?? '') : $name)));
+            if ($name !== '') {
+                $names[$name] = true;
+            }
+        }
+
+        return $names;
+    }
+
+    public function serviceStatus(string $name): ?bool
+    {
+        try {
+            return (bool) $this->request('/host/v1/service/status', ['name' => $name]);
+        } catch (VhostApiException) {
+            return null;
+        }
+    }
+
+    public function startService(string $name): void
+    {
+        $this->request('/host/v1/service/start', ['name' => $name], true);
+    }
+
+    public function adminService(string $name, string $type): void
+    {
+        $this->request('/host/v1/service/admin', ['name' => $name, 'type' => $type], true);
+    }
+
+    public function sitesPath(): ?string
+    {
+        $path = $this->request('/host/v1/sites-path');
+
+        return is_string($path) && $path !== '' ? $path : null;
+    }
+
+    public function phpCliPath(string $phpVersion): string
+    {
+        $path = $this->request('/host/v1/php/cli-path', ['version' => $phpVersion]);
+
+        return is_string($path) ? $path : '';
+    }
+
+    // ══ 站点生命周期 ══════════════════════════════════════════════════
+
+    public function addSite(string $domain, string $path, string $phpVersion, string $ps = ''): int
+    {
+        $result = $this->request('/host/v1/site/add', [
+            'domain' => $domain,
+            'path' => $path,
+            'php_version' => $phpVersion,
+            'ps' => $ps,
+        ], true);
+
+        $siteId = (int) (is_array($result) ? ($result['siteId'] ?? 0) : 0);
+        if ($siteId <= 0) {
+            throw new VhostApiException('站点创建失败：CmsProPC 未返回站点 ID', 'AddSite', ['domain' => $domain]);
+        }
+
+        return $siteId;
+    }
+
+    public function deleteSite(int $btSiteId, string $domain): void
+    {
+        $this->request('/host/v1/site/delete', ['siteid' => $btSiteId], true);
+    }
+
+    public function startSite(int $btSiteId, string $domain): void
+    {
+        $this->request('/host/v1/site/start', ['siteid' => $btSiteId], true);
+    }
+
+    public function stopSite(int $btSiteId, string $domain): void
+    {
+        $this->request('/host/v1/site/stop', ['siteid' => $btSiteId], true);
+    }
+
+    public function restartSite(int $btSiteId, string $domain): void
+    {
+        $this->stopSite($btSiteId, $domain);
+        $this->startSite($btSiteId, $domain);
+    }
+
+    public function publishStopPage(string $html): void
+    {
+        $this->request('/host/v1/site/stop-page', ['html' => $html], true);
+    }
+
+    public function setSitePhpVersion(int $btSiteId, string $phpVersion): void
+    {
+        $this->request('/host/v1/site/php-version', ['siteid' => $btSiteId, 'version' => $phpVersion], true);
+    }
+
+    public function siteRunPath(int $btSiteId): string
+    {
+        $info = $this->request('/host/v1/site/info', ['siteid' => $btSiteId]);
+
+        return is_array($info) ? (string) ($info['runPath'] ?? '') : '';
+    }
+
+    public function setSiteRunPath(int $btSiteId, string $runPath): void
+    {
+        $this->request('/host/v1/site/run-path', ['siteid' => $btSiteId, 'path' => $runPath], true);
+    }
+
+    public function setSiteRewrite(int $btSiteId, string $domain, string $rule): void
+    {
+        $this->request('/host/v1/site/rewrite', ['siteid' => $btSiteId, 'domain' => $domain, 'rule' => $rule], true);
+    }
+
+    public function siteRewrite(int $btSiteId, string $domain): string
+    {
+        $content = $this->request('/host/v1/site/rewrite', ['siteid' => $btSiteId, 'domain' => $domain]);
+
+        return is_string($content) ? $content : '';
+    }
+
+    public function findSite(string $domain): ?array
+    {
+        $row = $this->request('/host/v1/site/find', ['domain' => $domain]);
+
+        return is_array($row) && $row !== [] ? $row : null;
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    public function sites(): array
+    {
+        $rows = $this->request('/host/v1/site/list');
+
+        return is_array($rows) ? array_values($rows) : [];
+    }
+
+    public function siteBackup(int $btSiteId): void
+    {
+        $this->request('/host/v1/site/backup', ['siteid' => $btSiteId], true);
+    }
+
+    public function latestSiteBackup(int $btSiteId): ?array
+    {
+        $row = $this->request('/host/v1/backup/latest', ['type' => 0, 'pid' => $btSiteId]);
+
+        return is_array($row) && $row !== [] ? $row : null;
+    }
+
+    public function latestDatabaseBackup(int $recordId): ?array
+    {
+        $row = $this->request('/host/v1/backup/latest', ['type' => 1, 'pid' => $recordId]);
+
+        return is_array($row) && $row !== [] ? $row : null;
+    }
+
+    // ══ 域名 / SSL / 子目录 ═══════════════════════════════════════════
+
+    public function siteDomains(int $btSiteId): array
+    {
+        $rows = $this->request('/host/v1/site/domains', ['siteid' => $btSiteId]);
+
+        return is_array($rows) ? $rows : [];
+    }
+
+    public function addSiteDomain(int $btSiteId, string $siteName, string $domain): void
+    {
+        $this->request('/host/v1/site/domain/add', ['siteid' => $btSiteId, 'domain' => $domain], true);
+    }
+
+    public function deleteSiteDomain(int $btSiteId, string $siteName, string $domain): void
+    {
+        $this->request('/host/v1/site/domain/delete', ['siteid' => $btSiteId, 'domain' => $domain], true);
+    }
+
+    public function siteSsl(int $btSiteId, string $siteName): array
+    {
+        $row = $this->request('/host/v1/site/ssl', ['siteid' => $btSiteId, 'name' => $siteName]);
+
+        return is_array($row) ? $row : ['status' => false, 'key' => '', 'cert' => ''];
+    }
+
+    public function setSiteSsl(int $btSiteId, string $siteName, string $key, string $csr): void
+    {
+        $this->request('/host/v1/site/ssl', ['siteid' => $btSiteId, 'key' => $key, 'cert' => $csr], true);
+    }
+
+    public function siteDirBindings(int $btSiteId): array
+    {
+        $row = $this->request('/host/v1/site/dir-bindings', ['siteid' => $btSiteId]);
+
+        return is_array($row) ? $row : ['binding' => [], 'dirs' => [], 'run_path' => '/'];
+    }
+
+    public function addDirBinding(int $btSiteId, string $domain, string $dir): void
+    {
+        $this->request('/host/v1/site/dir-binding/add', [
+            'siteid' => $btSiteId, 'domain' => $domain, 'dir' => $dir,
+        ], true);
+    }
+
+    public function deleteDirBinding(int $btSiteId, string $domain, string $dir): void
+    {
+        $this->request('/host/v1/site/dir-binding/delete', [
+            'siteid' => $btSiteId, 'domain' => $domain, 'dir' => $dir,
+        ], true);
+    }
+
+    public function siteConfig(int $btSiteId, string $domain): string
+    {
+        $content = $this->request('/host/v1/site/config', ['siteid' => $btSiteId, 'domain' => $domain]);
+
+        return is_string($content) ? $content : '';
+    }
+
+    public function saveSiteConfig(int $btSiteId, string $domain, string $content): void
+    {
+        $this->request('/host/v1/site/config', [
+            'siteid' => $btSiteId, 'domain' => $domain, 'content' => $content,
+        ], true);
+    }
+
+    // ══ 数据库 ════════════════════════════════════════════════════════
+
+    public function addDatabase(
+        string $name,
+        string $user,
+        string $password,
+        int $sid = 0,
+        int $pid = 0,
+        string $ps = 'CmsPro SaaS'
+    ): void {
+        $this->request('/host/v1/database/add', [
+            'name' => $name,
+            'user' => $user,
+            'password' => $password,
+            'sid' => $sid,
+            'pid' => $pid,
+            'ps' => $ps,
+        ], true);
+    }
+
+    public function findDatabase(string $name): ?array
+    {
+        $row = $this->request('/host/v1/database/find', ['name' => $name]);
+
+        return is_array($row) && $row !== [] ? $row : null;
+    }
+
+    public function setDatabasePassword(int $recordId, string $name, string $user, string $password): void
+    {
+        $this->request('/host/v1/database/password', [
+            'id' => $recordId, 'name' => $name, 'username' => $user, 'password' => $password,
+        ], true);
+    }
+
+    public function deleteDatabase(int $recordId, int $sid, string $name, string $user): void
+    {
+        $this->request('/host/v1/database/delete', ['id' => $recordId], true);
+    }
+
+    public function backupDatabase(int $recordId): void
+    {
+        $this->request('/host/v1/database/backup', ['id' => $recordId], true);
+    }
+
+    // ══ 文件 ══════════════════════════════════════════════════════════
+
+    public function createDir(string $path): void
+    {
+        $this->request('/host/v1/files/create-dir', ['path' => $path], true);
+    }
+
+    public function deleteDir(string $path): void
+    {
+        $this->request('/host/v1/files/delete-dir', ['path' => $path], true);
+    }
+
+    public function deleteFile(string $path): void
+    {
+        $this->request('/host/v1/files/delete-file', ['path' => $path], true);
+    }
+
+    public function copyFile(string $source, string $target): void
+    {
+        $this->request('/host/v1/files/copy', ['source' => $source, 'target' => $target], true);
+    }
+
+    public function readFile(string $path): string
+    {
+        $content = $this->request('/host/v1/files/read', ['path' => $path]);
+
+        return is_string($content) ? $content : '';
+    }
+
+    public function saveFile(string $path, string $content): void
+    {
+        $this->request('/host/v1/files/save', ['path' => $path, 'content' => $content], true);
+    }
+
+    public function fileList(string $path): array
+    {
+        $rows = $this->request('/host/v1/files/list', ['path' => $path]);
+
+        return is_array($rows) ? $rows : [];
+    }
+
+    public function uploadFile(string $dir, string $localPath, ?string $filename = null): void
+    {
+        if (!is_file($localPath)) {
+            throw new VhostApiException('待上传文件不存在：' . $localPath, 'UploadFile');
+        }
+        $filename = $filename ?: basename($localPath);
+        $url = $this->baseUrl . '/host/v1/files/upload';
+        $lastError = '未知错误';
+
+        for ($attempt = 0; $attempt <= $this->retry; $attempt++) {
+            try {
+                $response = Http::timeout($this->timeout)
+                    ->withHeaders(['X-Api-Key' => $this->apiKey, 'Accept' => 'application/json'])
+                    ->withoutVerifying()
+                    ->attach('blob', (string) file_get_contents($localPath), $filename)
+                    ->post($url, ['path' => $dir, 'filename' => $filename]);
+                if (!$response->successful()) {
+                    throw new VhostApiException('上传失败：HTTP ' . $response->status(), 'UploadFile');
+                }
+                $json = $response->json();
+                if (!is_array($json) || empty($json['ok'])) {
+                    throw new VhostApiException((string) (is_array($json) ? ($json['message'] ?? '上传失败') : '上传失败'), 'UploadFile');
+                }
+
+                return;
+            } catch (VhostApiException $e) {
+                throw $e;
+            } catch (Throwable $e) {
+                $lastError = $e->getMessage();
+            }
+        }
+
+        throw new VhostApiException('文件上传失败：' . $lastError, 'UploadFile');
+    }
+
+    public function unzip(array $files, string $targetDir, string $coding = 'utf-8', string $type = 'zip'): void
+    {
+        $this->request('/host/v1/files/unzip', [
+            'files' => $files, 'target_dir' => $targetDir, 'coding' => $coding, 'type' => $type,
+        ], true);
+    }
+
+    public function downloadToFile(string $remotePath, string $localPath): void
+    {
+        $url = $this->baseUrl . '/host/v1/files/download';
+        $lastError = '未知错误';
+
+        for ($attempt = 0; $attempt <= $this->retry; $attempt++) {
+            try {
+                $response = Http::timeout($this->timeout)
+                    ->withHeaders(['X-Api-Key' => $this->apiKey])
+                    ->withoutVerifying()
+                    ->get($url, ['path' => $remotePath]);
+                if (!$response->successful()) {
+                    throw new VhostApiException('下载失败：HTTP ' . $response->status(), 'DownloadFile');
+                }
+                $dir = dirname($localPath);
+                if (!is_dir($dir)) {
+                    mkdir($dir, 0755, true);
+                }
+                if (file_put_contents($localPath, $response->body()) === false) {
+                    throw new VhostApiException('写入本地文件失败：' . $localPath, 'DownloadFile');
+                }
+
+                return;
+            } catch (VhostApiException $e) {
+                throw $e;
+            } catch (Throwable $e) {
+                $lastError = $e->getMessage();
+            }
+        }
+
+        throw new VhostApiException('文件下载失败：' . $lastError, 'DownloadFile');
+    }
+
+    // ══ 计划任务 / 数据查询 ═══════════════════════════════════════════
+
+    public function addCrontab(array $options): int
+    {
+        $result = $this->request('/host/v1/crontab/add', [
+            'name' => (string) ($options['name'] ?? ''),
+            'stype' => (string) ($options['stype'] ?? $options['sType'] ?? 'toShell'),
+            'sbody' => (string) ($options['sbody'] ?? $options['sBody'] ?? ''),
+            'type' => (string) ($options['type'] ?? 'day'),
+            'hour' => (string) ($options['hour'] ?? '0'),
+            'minute' => (string) ($options['minute'] ?? '0'),
+            'where1' => (string) ($options['where1'] ?? ''),
+        ], true);
+
+        return (int) (is_array($result) ? ($result['id'] ?? $result['crontabId'] ?? 0) : 0);
+    }
+
+    public function delCrontab(int $crontabId): void
+    {
+        $this->request('/host/v1/crontab/delete', ['id' => $crontabId], true);
+    }
+
+    public function executeCrontabScript(int $crontabId): void
+    {
+        $this->request('/host/v1/crontab/execute', ['id' => $crontabId], true);
+    }
+
+    public function crontabLogs(int $crontabId): string
+    {
+        $content = $this->request('/host/v1/crontab/logs', ['id' => $crontabId]);
+
+        return is_string($content) ? $content : '';
+    }
+
+    public function queryTable(string $table, string $search = '', int $limit = 100): array
+    {
+        $rows = $this->request('/host/v1/query-table', [
+            'table' => $table, 'search' => $search, 'limit' => $limit,
+        ]);
+
+        return is_array($rows) ? $rows : [];
+    }
+}
