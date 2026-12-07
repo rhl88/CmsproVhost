@@ -139,34 +139,21 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
         }).join('');
     }
 
-    function buildForm(isEdit, row, meta) {
-        var php = isEdit ? (row.php_version || '') : (meta.preferred_php || '');
+    function buildForm(meta) {
+        var php = meta.preferred_php || '';
         var html = '<form class="layui-form" id="siteForm" lay-filter="siteForm">'
-            + '<input type="hidden" name="id" value="' + (isEdit ? esc(row.id) : '') + '">'
             + '<div class="site-form-body">';
 
         html += '<div class="layui-form-item">'
-            + '<label class="layui-form-label">域名<i class="layui-icon layui-icon-tips field-tips" data-tips="'
-            + (isEdit ? '主域名创建后不可修改，需更换请删除站点后重建' : '站点主域名，不含协议与路径，如 example.com')
-            + '"></i></label><div class="layui-input-block">'
-            + (isEdit
-                ? '<input type="text" class="layui-input" value="' + esc(row.name) + '" readonly>'
-                : '<input type="text" id="f_domain" name="domain" class="layui-input" lay-verify="required" placeholder="如 example.com" autocomplete="off" maxlength="255">')
+            + '<label class="layui-form-label">域名<i class="layui-icon layui-icon-tips field-tips" data-tips="站点主域名，不含协议与路径，如 example.com；附加域名在站点管理页维护"></i></label><div class="layui-input-block">'
+            + '<input type="text" id="f_domain" name="domain" class="layui-input" lay-verify="required" placeholder="如 example.com" autocomplete="off" maxlength="255">'
             + '</div></div>';
 
-        if (!isEdit) {
-            html += '<div class="layui-form-item">'
-                + '<label class="layui-form-label">站点目录<i class="layui-icon layui-icon-tips field-tips" data-tips="面板站点根目录下的绝对路径，需含盘符；填域名后自动拼接，可手动修改"></i></label>'
-                + '<div class="layui-input-block">'
-                + '<input type="text" id="f_path" name="path" class="layui-input" lay-verify="required" placeholder="如 D:/www/example.com" autocomplete="off" maxlength="255">'
-                + '</div></div>';
-        } else {
-            html += '<div class="layui-form-item">'
-                + '<label class="layui-form-label">运行目录<i class="layui-icon layui-icon-tips field-tips" data-tips="相对站点根目录的入口目录，如 /public；留空表示不修改"></i></label>'
-                + '<div class="layui-input-block">'
-                + '<input type="text" id="f_run" class="layui-input" placeholder="如 /public，留空不修改" autocomplete="off" maxlength="255">'
-                + '</div></div>';
-        }
+        html += '<div class="layui-form-item">'
+            + '<label class="layui-form-label">站点目录<i class="layui-icon layui-icon-tips field-tips" data-tips="面板站点根目录下的绝对路径，需含盘符；填域名后自动拼接，可手动修改"></i></label>'
+            + '<div class="layui-input-block">'
+            + '<input type="text" id="f_path" name="path" class="layui-input" lay-verify="required" placeholder="如 D:/www/example.com" autocomplete="off" maxlength="255">'
+            + '</div></div>';
 
         html += '<div class="layui-form-item">'
             + '<label class="layui-form-label">PHP版本<i class="layui-icon layui-icon-tips field-tips" data-tips="面板已安装的两位版本编码，如 83 表示 PHP 8.3"></i></label>'
@@ -175,12 +162,10 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
             + '<datalist id="f_php_list">' + versionOptions(meta, php) + '</datalist>'
             + '</div></div>';
 
-        if (!isEdit) {
-            html += '<div class="layui-form-item">'
-                + '<label class="layui-form-label">备注<i class="layui-icon layui-icon-tips field-tips" data-tips="可选，便于识别站点用途"></i></label>'
-                + '<div class="layui-input-block"><input type="text" name="ps" class="layui-input" maxlength="255" placeholder="可选" autocomplete="off"></div>'
-                + '</div>';
-        }
+        html += '<div class="layui-form-item">'
+            + '<label class="layui-form-label">备注<i class="layui-icon layui-icon-tips field-tips" data-tips="可选，便于识别站点用途"></i></label>'
+            + '<div class="layui-input-block"><input type="text" name="ps" class="layui-input" maxlength="255" placeholder="可选" autocomplete="off"></div>'
+            + '</div>';
 
         html += '</div><div class="site-form-foot">'
             + '<button type="button" class="layui-btn layui-btn-primary layui-btn-sm" id="fCancel">取消</button>'
@@ -190,34 +175,45 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
         return html;
     }
 
-    function openForm(isEdit, row) {
+    function openAddForm() {
         loadMeta(function (meta) {
             layer.open({
                 type: 1,
-                title: isEdit ? '编辑站点 · ' + (row.name || row.id) : '添加站点',
+                title: '添加站点',
                 area: ['540px', 'auto'],
                 shadeClose: false,
-                content: buildForm(isEdit, row, meta),
+                content: buildForm(meta),
                 success: function () {
                     form.render(null, 'siteForm');
 
                     $('#fCancel').on('click', function () { layer.closeAll(); });
 
-                    if (!isEdit) {
-                        // 应用设置里的「网站路径」优先；未配置时回落到面板返回的站点根目录
-                        var root = String(meta.site_root || meta.sites_path || '').replace(/[\\\/]+$/, '');
-                        if (root) {
-                            var sep = root.indexOf('\\') >= 0 ? '\\' : '/';
-                            $('#f_domain').on('blur', function () {
-                                var domain = $.trim($(this).val());
-                                if (domain && !$.trim($('#f_path').val())) {
-                                    $('#f_path').val(root + sep + domain);
-                                }
-                            });
-                        }
+                    // 应用设置里的「网站路径」优先；未配置时回落到面板返回的站点根目录
+                    var root = String(meta.site_root || meta.sites_path || '').replace(/[\\\/]+$/, '');
+                    if (root) {
+                        var sep = root.indexOf('\\') >= 0 ? '\\' : '/';
+                        $('#f_domain').on('blur', function () {
+                            var domain = $.trim($(this).val());
+                            if (domain && !$.trim($('#f_path').val())) {
+                                $('#f_path').val(root + sep + domain);
+                            }
+                        });
                     }
                 }
             });
+        });
+    }
+
+    // 编辑进入独立站点管理页（左右导航：基本信息 / 域名 / 伪静态 / SSL）
+    function openManage(row) {
+        layer.open({
+            type: 2,
+            title: '站点管理 · ' + (row.name || row.id),
+            area: ['92%', '86%'],
+            shade: [0.5, '#000'],
+            shadeClose: 0,
+            closeBtn: 1,
+            content: '/admin/cmspro/vhost/sites/manage?id=' + row.id
         });
     }
 
@@ -256,7 +252,7 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
         layer.closeAll('tips');
     });
 
-    $('#btnAdd').on('click', function () { openForm(false, {}); });
+    $('#btnAdd').on('click', function () { openAddForm(); });
 
     form.on('submit(searchBtn)', function () { reloadTable(); return false; });
     $('#btnReset').on('click', function () { $('#keyword').val(''); reloadTable(); });
@@ -287,41 +283,22 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
         });
     }
 
-    // 新增 / 编辑共用提交：无 id 走 POST 新增，有 id 走 PUT 修改
+    // 添加站点提交（编辑走独立管理页，不在弹窗内）
     form.on('submit(siteSave)', function (data) {
         if (busy) { return false; }
 
         var field = data.field;
-        var id = $.trim(field.id || '');
-        var isEdit = id !== '';
-        var payload, url, method;
-
-        if (isEdit) {
-            payload = {
-                php_version: $.trim(field.php_version || ''),
-                run_path: $.trim($('#f_run').val() || '')
-            };
-            if (!payload.php_version && !payload.run_path) {
-                layer.msg('没有需要修改的内容', { icon: 0 });
-                return false;
-            }
-            url = API + '/' + id;
-            method = 'PUT';
-        } else {
-            payload = {
-                domain: $.trim(field.domain || ''),
-                path: $.trim(field.path || ''),
-                php_version: $.trim(field.php_version || ''),
-                ps: $.trim(field.ps || '')
-            };
-            url = API;
-            method = 'POST';
-        }
+        var payload = {
+            domain: $.trim(field.domain || ''),
+            path: $.trim(field.path || ''),
+            php_version: $.trim(field.php_version || ''),
+            ps: $.trim(field.ps || '')
+        };
 
         busy = true;
         var loadIdx = layer.load();
         $.ajax({
-            url: url, type: method, dataType: 'json',
+            url: API, type: 'POST', dataType: 'json',
             contentType: 'application/json', data: JSON.stringify(payload),
             success: function (res) {
                 layer.close(loadIdx);
@@ -356,7 +333,7 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
     table.on('tool(siteTable)', function (obj) {
         var data = obj.data;
         if (obj.event === 'edit') {
-            openForm(true, data);
+            openManage(data);
             return;
         }
         if (obj.event === 'start' || obj.event === 'stop') {

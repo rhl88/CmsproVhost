@@ -178,6 +178,261 @@ class SiteController extends BaseController
         }
     }
 
+    /** 站点详情页（左侧导航：基本信息 / 域名 / 伪静态 / SSL） */
+    public function manage(Request $request)
+    {
+        if (! $this->hasPermission('site.view')) {
+            abort(403, '无权查看站点');
+        }
+
+        $siteId = (int) $request->input('id', 0);
+        if ($siteId <= 0) {
+            abort(404, '站点不存在');
+        }
+
+        $message = '站点不存在';
+        $site = null;
+        try {
+            $site = $this->findSite(VhostConnectionService::client()->sites(), $siteId);
+        } catch (Throwable $e) {
+            $message = $e->getMessage();
+        }
+
+        if ($site === null) {
+            abort(404, $message);
+        }
+
+        $preferredPhp = '83';
+        try {
+            $preferredPhp = (string) (VhostConnectionService::config()['preferred_php'] ?: '83');
+        } catch (Throwable) {
+        }
+
+        return view('cmspro.vhost::Admin.sites.manage', [
+            'site' => $site,
+            'preferredPhp' => $preferredPhp,
+        ]);
+    }
+
+    /**
+     * 详情页数据：站点行 + 附加域名 + 伪静态 + SSL。
+     *
+     * 任一子项失败不影响其余项返回，前端按分区各自提示。
+     */
+    public function detail(string $id): JsonResponse
+    {
+        if (! $this->hasPermission('site.view')) {
+            return $this->forbidden('查看站点');
+        }
+
+        $siteId = (int) $id;
+        if ($siteId <= 0) {
+            return response()->json(ApiResponse::error(40001, '站点 ID 无效'));
+        }
+
+        try {
+            $client = VhostConnectionService::client();
+            $site = $this->findSite($client->sites(), $siteId);
+        } catch (Throwable $e) {
+            return response()->json(ApiResponse::error(50001, '站点信息读取失败：' . $e->getMessage()));
+        }
+
+        if ($site === null) {
+            return response()->json(ApiResponse::error(40401, '站点不存在'));
+        }
+
+        $name = (string) ($site['name'] ?? '');
+        $data = [
+            'site' => $site,
+            'domains' => [],
+            'rewrite' => '',
+            'ssl' => ['status' => false, 'key' => '', 'cert' => ''],
+            'warnings' => [],
+        ];
+
+        try {
+            $data['domains'] = $client->siteDomains($siteId);
+        } catch (Throwable $e) {
+            $data['warnings'][] = '域名列表读取失败：' . $e->getMessage();
+        }
+
+        try {
+            $data['rewrite'] = $client->siteRewrite($siteId, $name);
+        } catch (Throwable $e) {
+            $data['warnings'][] = '伪静态读取失败：' . $e->getMessage();
+        }
+
+        try {
+            $data['ssl'] = $client->siteSsl($siteId, $name);
+        } catch (Throwable $e) {
+            $data['warnings'][] = 'SSL 读取失败：' . $e->getMessage();
+        }
+
+        return response()->json(ApiResponse::success($data));
+    }
+
+    /**
+     * 保存附加域名：前端提交完整目标列表，后端与面板现状做差集增删。
+     * 主域名固定保留，不接受在此处增删。
+     */
+    public function syncDomains(Request $request, string $id): JsonResponse
+    {
+        if (! $this->hasPermission('site.operate')) {
+            return $this->forbidden('管理站点');
+        }
+
+        $siteId = (int) $id;
+        if ($siteId <= 0) {
+            return response()->json(ApiResponse::error(40001, '站点 ID 无效'));
+        }
+
+        $validated = $request->validate([
+            'domains' => 'present|array|max:50',
+            'domains.*' => ['string', 'max:255', 'regex:/^[A-Za-z0-9*._-]+$/'],
+        ], [
+            'domains.present' => '域名列表不能为空',
+            'domains.max' => '附加域名最多 50 个',
+            'domains.*.regex' => '域名只能包含字母、数字、点、连字符与 *',
+        ]);
+
+        $target = [];
+        foreach ((array) $validated['domains'] as $domain) {
+            $domain = strtolower(trim((string) $domain));
+            if ($domain !== '') {
+                $target[$domain] = true;
+            }
+        }
+        $target = array_keys($target);
+
+        try {
+            $client = VhostConnectionService::client();
+            $site = $this->findSite($client->sites(), $siteId);
+            if ($site === null) {
+                return response()->json(ApiResponse::error(40401, '站点不存在'));
+            }
+
+            $primary = strtolower((string) ($site['name'] ?? ''));
+            $target = array_values(array_diff($target, [$primary]));
+
+            $current = [];
+            foreach ($client->siteDomains($siteId) as $row) {
+                $name = strtolower(trim((string) (is_array($row) ? ($row['name'] ?? '') : '')));
+                if ($name !== '' && $name !== $primary) {
+                    $current[$name] = true;
+                }
+            }
+            $current = array_keys($current);
+
+            $remove = array_values(array_diff($current, $target));
+            $add = array_values(array_diff($target, $current));
+
+            foreach ($remove as $domain) {
+                $client->deleteSiteDomain($siteId, $primary, $domain);
+            }
+            foreach ($add as $domain) {
+                $client->addSiteDomain($siteId, $primary, $domain);
+            }
+
+            return response()->json(ApiResponse::success([
+                'domains' => $client->siteDomains($siteId),
+                'added' => $add,
+                'removed' => $remove,
+            ], '域名已保存'));
+        } catch (VhostApiException $e) {
+            return response()->json(ApiResponse::error(50001, '域名保存失败：' . $e->getMessage()));
+        } catch (Throwable $e) {
+            return response()->json(ApiResponse::error(50001, '域名保存失败：' . $e->getMessage()));
+        }
+    }
+
+    /** 保存伪静态规则（写入面板站点伪静态文件并重载 nginx） */
+    public function saveRewrite(Request $request, string $id): JsonResponse
+    {
+        if (! $this->hasPermission('site.operate')) {
+            return $this->forbidden('管理站点');
+        }
+
+        $siteId = (int) $id;
+        if ($siteId <= 0) {
+            return response()->json(ApiResponse::error(40001, '站点 ID 无效'));
+        }
+
+        $validated = $request->validate([
+            'rule' => 'present|string|max:20000',
+        ], [
+            'rule.present' => '伪静态规则不能为空',
+            'rule.max' => '伪静态规则过长',
+        ]);
+
+        try {
+            $client = VhostConnectionService::client();
+            $site = $this->findSite($client->sites(), $siteId);
+            if ($site === null) {
+                return response()->json(ApiResponse::error(40401, '站点不存在'));
+            }
+
+            $client->setSiteRewrite($siteId, (string) ($site['name'] ?? ''), (string) $validated['rule']);
+
+            return response()->json(ApiResponse::success(null, '伪静态已保存'));
+        } catch (VhostApiException $e) {
+            return response()->json(ApiResponse::error(50001, '伪静态保存失败：' . $e->getMessage()));
+        } catch (Throwable $e) {
+            return response()->json(ApiResponse::error(50001, '伪静态保存失败：' . $e->getMessage()));
+        }
+    }
+
+    /** 保存 SSL 证书（证书与私钥必须同时提供） */
+    public function saveSsl(Request $request, string $id): JsonResponse
+    {
+        if (! $this->hasPermission('site.operate')) {
+            return $this->forbidden('管理站点');
+        }
+
+        $siteId = (int) $id;
+        if ($siteId <= 0) {
+            return response()->json(ApiResponse::error(40001, '站点 ID 无效'));
+        }
+
+        $validated = $request->validate([
+            'cert' => 'nullable|string|max:100000',
+            'key' => 'nullable|string|max:100000',
+        ]);
+
+        $cert = trim((string) ($validated['cert'] ?? ''));
+        $key = trim((string) ($validated['key'] ?? ''));
+        if ($cert === '' || $key === '') {
+            return response()->json(ApiResponse::error(40001, '证书内容与私钥内容都必须填写'));
+        }
+
+        try {
+            $client = VhostConnectionService::client();
+            $site = $this->findSite($client->sites(), $siteId);
+            if ($site === null) {
+                return response()->json(ApiResponse::error(40401, '站点不存在'));
+            }
+
+            $client->setSiteSsl($siteId, (string) ($site['name'] ?? ''), $key, $cert);
+
+            return response()->json(ApiResponse::success(null, 'SSL 证书已保存'));
+        } catch (VhostApiException $e) {
+            return response()->json(ApiResponse::error(50001, 'SSL 保存失败：' . $e->getMessage()));
+        } catch (Throwable $e) {
+            return response()->json(ApiResponse::error(50001, 'SSL 保存失败：' . $e->getMessage()));
+        }
+    }
+
+    /** 从面板站点列表按 ID 取站点行 */
+    private function findSite(array $sites, int $id): ?array
+    {
+        foreach ($sites as $row) {
+            if (is_array($row) && (int) ($row['id'] ?? 0) === $id) {
+                return $row;
+            }
+        }
+
+        return null;
+    }
+
     /** 站点列表（Layui table 数据源格式） */
     public function list(Request $request): JsonResponse
     {
