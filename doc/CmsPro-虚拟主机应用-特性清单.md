@@ -35,6 +35,7 @@
 - **数据库**：`addDatabase`、`findDatabase`、`setDatabasePassword`、`deleteDatabase`
 - **文件**：`createDir`、`deleteDir`、`deleteFile`、`copyFile`、`readFile`、`saveFile`、`fileList`、`uploadFile`、`downloadToFile`、`unzip`
 - **计划任务 / 查询**：`addCrontab`、`delCrontab`、`executeCrontabScript`、`crontabLogs`、`queryTable`
+- **异步执行约定**：Linux CmsProPC 的 `/host/v1/crontab/execute` 与宝塔手动执行一致，启动脚本后立即返回 `started/pid`，脚本在独立会话中继续运行；SaaS 开通编排通过 `.done`/`.error` 标记和 `crontabLogs` 轮询结果，避免下载、解压、安装等长任务占住 HTTP 请求。
 
 ## 安全边界
 
