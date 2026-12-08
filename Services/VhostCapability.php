@@ -14,8 +14,11 @@ class VhostCapability
     /** 面板类型标识（与 CmsproSaas Panel::PANEL_NAME_CMSPROPC 一致） */
     public const PANEL_NAME = 'cmspropc';
 
-    /** CmsProPC 仅支持 Windows */
+    /** 默认面板系统（CmsProPC 同时支持 Windows 与 Linux，接口 1:1） */
     public const PANEL_OS = 'windows';
+
+    /** 支持的面板系统：Windows 与 Linux 提供完全相同的 /host/v1/* 接口 */
+    public const PANEL_OS_LIST = ['windows', 'linux'];
 
     /** 默认接口地址（CmsProPC 控制面板常驻端口） */
     public const DEFAULT_API_URL = 'http://127.0.0.1:9502';
@@ -78,6 +81,7 @@ class VhostCapability
         return [
             'panel_name' => self::PANEL_NAME,
             'panel_os' => self::PANEL_OS,
+            'panel_os_list' => self::PANEL_OS_LIST,
             'label' => 'CmsProPC 系统',
             'default_api_url' => self::DEFAULT_API_URL,
             'client' => VhostApiClient::class,
