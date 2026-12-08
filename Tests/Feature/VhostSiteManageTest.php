@@ -71,7 +71,60 @@ class VhostSiteManageTest extends VhostTestCase
             ->assertOk()
             ->assertSee('demo.example.com')
             ->assertSee('域名管理')
+            ->assertSee('runPathList', false)
             ->assertSee('伪静态');
+    }
+
+    public function test_directories_lists_site_subfolders(): void
+    {
+        $this->actingAdmin();
+        Http::fake(function (Request $request) {
+            if (str_contains($request->url(), '/host/v1/site/list')) {
+                return Http::response(['ok' => true, 'data' => [$this->site()]]);
+            }
+            if (str_contains($request->url(), '/host/v1/files/list')) {
+                return Http::response(['ok' => true, 'data' => [
+                    'path' => 'D:/www/demo.example.com',
+                    'items' => [
+                        ['name' => 'public', 'is_dir' => true],
+                        ['name' => 'index.php', 'is_dir' => false],
+                        ['name' => 'logs', 'is_dir' => true],
+                        ['name' => '..', 'is_dir' => true],
+                    ],
+                ]]);
+            }
+
+            return Http::response(['ok' => true]);
+        });
+
+        $res = $this->getJson(self::BASE . '/api/sites/9/directories')
+            ->assertOk()
+            ->assertJsonPath('code', 0)
+            ->assertJsonPath('data.path', 'D:/www/demo.example.com');
+
+        $this->assertSame(['/', '/logs', '/public'], array_column($res->json('data.items'), 'name'));
+
+        Http::assertSent(fn (Request $request) => str_contains($request->url(), '/host/v1/files/list')
+            && str_contains($request->url(), 'demo.example.com'));
+    }
+
+    public function test_directories_returns_warning_when_panel_fails(): void
+    {
+        $this->actingAdmin();
+        Http::fake(function (Request $request) {
+            if (str_contains($request->url(), '/host/v1/site/list')) {
+                return Http::response(['ok' => true, 'data' => [$this->site()]]);
+            }
+
+            return Http::response(['ok' => false, 'message' => 'boom'], 500);
+        });
+
+        $res = $this->getJson(self::BASE . '/api/sites/9/directories')
+            ->assertOk()
+            ->assertJsonPath('code', 0)
+            ->assertJsonPath('data.items.0.name', '/');
+
+        $this->assertNotSame('', (string) $res->json('data.warning'));
     }
 
     public function test_manage_page_404_for_unknown_site(): void

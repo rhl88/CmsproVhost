@@ -24,6 +24,8 @@ Route::post('/api/sites', [SiteController::class, 'store'])->name('sites.store')
 Route::put('/api/sites/{id}', [SiteController::class, 'update'])->whereNumber('id')->name('sites.update');
 // 详情页数据与分区保存
 Route::get('/api/sites/{id}/detail', [SiteController::class, 'detail'])->whereNumber('id')->name('sites.detail');
+// 运行目录候选（站点目录下的一级子目录）
+Route::get('/api/sites/{id}/directories', [SiteController::class, 'directories'])->whereNumber('id')->name('sites.directories');
 Route::post('/api/sites/{id}/domains', [SiteController::class, 'syncDomains'])->whereNumber('id')->name('sites.domains');
 Route::post('/api/sites/{id}/rewrite', [SiteController::class, 'saveRewrite'])->whereNumber('id')->name('sites.rewrite');
 Route::post('/api/sites/{id}/ssl', [SiteController::class, 'saveSsl'])->whereNumber('id')->name('sites.ssl');

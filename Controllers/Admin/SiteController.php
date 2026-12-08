@@ -443,6 +443,74 @@ class SiteController extends BaseController
     }
 
     /**
+     * 运行目录候选：站点目录下的一级子目录。
+     *
+     * 面板暂时不可达时仍返回成功（空列表 + warning），前端保留手动输入，
+     * 不阻断保存运行目录。
+     */
+    public function directories(string $id): JsonResponse
+    {
+        if (! $this->hasPermission('site.view')) {
+            return $this->forbidden('查看站点目录');
+        }
+
+        $siteId = (int) $id;
+        if ($siteId <= 0) {
+            return response()->json(ApiResponse::error(40001, '站点 ID 无效'));
+        }
+
+        $data = [
+            'path' => '',
+            'items' => [['name' => '/', 'title' => '站点根目录（/）']],
+            'warning' => '',
+        ];
+
+        try {
+            $client = VhostConnectionService::client();
+            $site = $this->findSite($client->sites(), $siteId);
+        } catch (Throwable $e) {
+            $data['warning'] = '站点信息读取失败：' . $e->getMessage();
+
+            return response()->json(ApiResponse::success($data, '目录列表读取失败，可手动填写'));
+        }
+
+        if ($site === null) {
+            return response()->json(ApiResponse::error(40401, '站点不存在'));
+        }
+
+        $path = trim((string) ($site['path'] ?? ''));
+        $data['path'] = $path;
+        if ($path === '') {
+            $data['warning'] = '该站点未记录站点目录';
+
+            return response()->json(ApiResponse::success($data, '无法列出站点目录，可手动填写'));
+        }
+
+        try {
+            $dirs = [];
+            foreach ($client->fileList($path) as $item) {
+                $name = trim((string) ($item['name'] ?? ''));
+                if ($name === '' || $name === '.' || $name === '..') {
+                    continue;
+                }
+                if (empty($item['is_dir'])) {
+                    continue;
+                }
+                $dirs[] = ['name' => '/' . $name, 'title' => $name];
+            }
+
+            usort($dirs, static fn (array $a, array $b): int => strnatcasecmp($a['title'], $b['title']));
+            $data['items'] = array_merge($data['items'], array_slice($dirs, 0, 300));
+
+            return response()->json(ApiResponse::success($data));
+        } catch (Throwable $e) {
+            $data['warning'] = '目录列表读取失败：' . $e->getMessage();
+
+            return response()->json(ApiResponse::success($data, '目录列表读取失败，可手动填写'));
+        }
+    }
+
+    /**
      * 打开当前站点的文件浏览页。
      *
      * 站点目录在「文件管理器」根目录内时直接可按相对路径浏览；在根目录之外必须

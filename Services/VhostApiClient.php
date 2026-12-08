@@ -488,11 +488,31 @@ class VhostApiClient
         $this->request('/host/v1/files/save', ['path' => $path, 'content' => $content], true);
     }
 
+    /**
+     * 列出目录内容。
+     *
+     * Windows 面板返回 `{path, items:[...]}`，Linux 面板直接返回条目数组，
+     * 这里统一成条目数组，避免调用方各自判断两套结构。
+     *
+     * @return array<int,array<string,mixed>>
+     */
     public function fileList(string $path): array
     {
         $rows = $this->request('/host/v1/files/list', ['path' => $path]);
+        if (! is_array($rows)) {
+            return [];
+        }
 
-        return is_array($rows) ? $rows : [];
+        $items = isset($rows['items']) && is_array($rows['items']) ? $rows['items'] : $rows;
+
+        $normalized = [];
+        foreach ($items as $item) {
+            if (is_array($item)) {
+                $normalized[] = $item;
+            }
+        }
+
+        return $normalized;
     }
 
     public function uploadFile(string $dir, string $localPath, ?string $filename = null): void

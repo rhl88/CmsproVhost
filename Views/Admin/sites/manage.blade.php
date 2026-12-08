@@ -87,9 +87,10 @@
                             </div>
                         </div>
                         <div class="layui-form-item">
-                            <label class="layui-form-label">运行目录<i class="layui-icon layui-icon-tips field-tips" data-tips="相对站点根目录的入口目录，如 /public；留空表示不修改"></i></label>
+                            <label class="layui-form-label">运行目录<i class="layui-icon layui-icon-tips field-tips" data-tips="从下拉列表选择站点内的子目录，也可手动填写；/ 表示站点根目录"></i></label>
                             <div class="layui-input-block">
-                                <input type="text" id="fRunPath" class="layui-input" style="max-width:320px;" placeholder="{{ $site['run_path'] ?? '/' }}" maxlength="255" autocomplete="off">
+                                <input type="text" id="fRunPath" class="layui-input" style="max-width:320px;" list="runPathList" value="{{ $site['run_path'] ?? '/' }}" placeholder="/" maxlength="255" autocomplete="off">
+                                <datalist id="runPathList"></datalist>
                             </div>
                         </div>
                         <div class="pane-foot">
@@ -173,6 +174,12 @@ layui.use(['form', 'layer', 'jquery'], function () {
     var BASE = '/admin/cmspro/vhost/api/sites/' + SITE_ID;
     var domainList = [];
     var busy = false;
+
+    function esc(s) {
+        return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+            return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+        });
+    }
 
     $.ajaxSetup({
         headers: { 'X-CSRF-TOKEN': '{{ csrf_token() }}' },
@@ -339,6 +346,18 @@ layui.use(['form', 'layer', 'jquery'], function () {
             return '<option value="' + v.version + '">' + (v.name || ('PHP ' + v.version)) + '</option>';
         }).join('');
         $('#phpVerList').html(options);
+    });
+
+    // 运行目录候选：站点目录下的一级子目录（面板不可达时保留手动输入）
+    $.get(BASE + '/directories', function (res) {
+        if (!res || res.code !== 0 || !res.data) { return; }
+        var options = (res.data.items || []).map(function (it) {
+            return '<option value="' + esc(it.name) + '">' + esc(it.title || it.name) + '</option>';
+        }).join('');
+        $('#runPathList').html(options);
+        if (res.data.warning) {
+            layer.msg(res.data.warning, { icon: 0, time: 3000 });
+        }
     });
 
     form.render();
