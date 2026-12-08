@@ -28,7 +28,7 @@
 
 `Services/VhostApiClient.php` 实现与 `BtPanelClient` 一致的能力面，共 55 个公开方法，覆盖：
 
-- **系统**：`ping`、`phpVersions`、`phpConfig`、`phpCliPath`、`sitesPath`、`installedSoftNames`、`serviceStatus`、`startService`、`adminService`
+- **系统**：`ping`、`phpVersions`、`phpConfig`（CmsProPC Linux 面板返回 `modules`/`phpinfo.modules`，供 SaaS 体检判定 fileinfo 等动态扩展）、`phpCliPath`、`sitesPath`、`installedSoftNames`、`serviceStatus`、`startService`、`adminService`
 - **站点生命周期**：`addSite`、`findSite`、`sites`、`deleteSite`、`startSite`、`stopSite`、`restartSite`、`publishStopPage`、`setSitePhpVersion`、`siteRunPath` / `setSiteRunPath`、`siteRewrite` / `setSiteRewrite`、`siteConfig` / `saveSiteConfig`
 - **域名 / SSL / 子目录**：`siteDomains`、`addSiteDomain`、`deleteSiteDomain`、`siteSsl` / `setSiteSsl`、`siteDirBindings`、`addDirBinding`、`deleteDirBinding`
 - **备份**：`siteBackup`、`latestSiteBackup`、`latestDatabaseBackup`、`backupDatabase`
