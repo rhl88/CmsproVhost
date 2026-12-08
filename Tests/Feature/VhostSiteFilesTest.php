@@ -75,13 +75,17 @@ class VhostSiteFilesTest extends VhostTestCase
         );
     }
 
-    /** 断言接口返回的错误码与提示关键字 */
-    private function assertError(int $code, string $keyword): void
+    /** 断言接口返回的错误码、提示关键字与可选的跳转地址 */
+    private function assertError(int $code, string $keyword, ?string $actionUrl = null): void
     {
         $json = $this->getJson(self::BASE . '/api/sites/9/files')->assertOk()->json();
 
         $this->assertSame($code, $json['code'], '返回码不符：' . ($json['message'] ?? ''));
         $this->assertStringContainsString($keyword, (string) ($json['message'] ?? ''));
+
+        if ($actionUrl !== null) {
+            $this->assertSame($actionUrl, $json['data']['action_url'] ?? null);
+        }
     }
 
     public function test_rejects_when_filemanager_not_installed(): void
@@ -89,7 +93,7 @@ class VhostSiteFilesTest extends VhostTestCase
         $this->actingAdmin();
         $this->fakeSite();
 
-        $this->assertError(40002, '未安装「文件管理器」');
+        $this->assertError(40002, '未安装「文件管理器」', '/admin/apps');
     }
 
     public function test_rejects_when_filemanager_installed_but_disabled(): void
@@ -98,7 +102,7 @@ class VhostSiteFilesTest extends VhostTestCase
         $this->fakeSite();
         $this->installFilemanager(AppStatus::DISABLED);
 
-        $this->assertError(40002, '未启用');
+        $this->assertError(40002, '未启用', '/admin/apps');
     }
 
     public function test_rejects_outside_root_when_cross_directory_disabled(): void
@@ -107,7 +111,7 @@ class VhostSiteFilesTest extends VhostTestCase
         $this->fakeSite('D:/www/demo.example.com');
         $this->installFilemanager();
 
-        $this->assertError(40003, '跨目录');
+        $this->assertError(40003, '跨目录', '/admin/cmspro/filemanager/settings');
     }
 
     public function test_rejects_when_cross_view_permission_missing(): void
@@ -117,7 +121,7 @@ class VhostSiteFilesTest extends VhostTestCase
         $this->installFilemanager();
         $this->enableCross('edit,create');
 
-        $this->assertError(40003, '「查看」权限未开启');
+        $this->assertError(40003, '「查看」权限未开启', '/admin/cmspro/filemanager/settings');
     }
 
     public function test_returns_cross_mode_url_when_ready(): void

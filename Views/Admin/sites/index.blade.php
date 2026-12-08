@@ -224,6 +224,48 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
         });
     }
 
+    // 打开站点文件失败的阻塞提示：消息较长（含开启路径说明），用弹窗而非 3 秒消失的 msg
+    function showFilesError(res) {
+        var msg = String((res && res.message) ? res.message : '无法打开站点文件');
+        var actionUrl = String((res && res.data && res.data.action_url) ? res.data.action_url : '');
+        var actionText = String((res && res.data && res.data.action_text) ? res.data.action_text : '前往处理');
+
+        if (!actionUrl) {
+            layer.open({
+                type: 1,
+                title: '无法打开站点文件',
+                area: ['560px', 'auto'],
+                shadeClose: true,
+                content: '<div style="padding:18px 22px;font-size:13px;line-height:1.9;word-break:break-word;">' + esc(msg) + '</div>',
+                btn: ['知道了'],
+                yes: function (index) { layer.close(index); }
+            });
+            return;
+        }
+
+        layer.open({
+            type: 1,
+            title: '无法打开站点文件',
+            area: ['560px', 'auto'],
+            shadeClose: true,
+            content: '<div style="padding:18px 22px;font-size:13px;line-height:1.9;word-break:break-word;">' + esc(msg) + '</div>',
+            btn: ['知道了', actionText],
+            yes: function (index) { layer.close(index); },
+            btn2: function (index) {
+                layer.close(index);
+                layer.open({
+                    type: 2,
+                    title: actionText,
+                    area: ['92%', '86%'],
+                    shade: [0.5, '#000'],
+                    shadeClose: 0,
+                    closeBtn: 1,
+                    content: actionUrl
+                });
+            }
+        });
+    }
+
     // 打开站点文件：后端先校验「文件管理器」是否安装/启用、跨目录是否开启，
     // 再把站点目录作为初始路径传给文件浏览页（根内相对路径，根外绝对路径）
     function openFiles(row) {
@@ -234,7 +276,7 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
             layer.close(loadIdx);
             busy = false;
             if (res.code !== 0 || !res.data || !res.data.url) {
-                layer.msg(res.message || '无法打开站点文件', { icon: 2, time: 4000 });
+                showFilesError(res);
                 return;
             }
             layer.open({
@@ -255,7 +297,7 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
                 var body = JSON.parse(xhr.responseText) || {};
                 msg = body.message || msg;
             } catch (e) {}
-            layer.msg(msg, { icon: 2, time: 3000 });
+            showFilesError({ message: msg });
         });
     }
 

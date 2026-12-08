@@ -488,13 +488,15 @@ class SiteController extends BaseController
         if (! $installed) {
             return response()->json(ApiResponse::error(
                 40002,
-                '未安装「文件管理器」应用：请先在应用市场安装 cmspro.filemanager 并启用后重试'
+                '未安装「文件管理器」应用：请先在应用市场安装 cmspro.filemanager 并启用后重试',
+                ['action_url' => '/admin/apps', 'action_text' => '前往应用市场']
             ));
         }
         if (! $enabled) {
             return response()->json(ApiResponse::error(
                 40002,
-                '「文件管理器」应用已安装但未启用，请先启用后再打开站点文件'
+                '「文件管理器」应用已安装但未启用，请先启用后再打开站点文件',
+                ['action_url' => '/admin/apps', 'action_text' => '前往应用列表']
             ));
         }
 
@@ -503,7 +505,8 @@ class SiteController extends BaseController
         if (! class_exists($crossService)) {
             return response()->json(ApiResponse::error(
                 40002,
-                '当前「文件管理器」版本不支持跨目录浏览，请升级到最新版本'
+                '当前「文件管理器」版本不支持跨目录浏览，请升级到最新版本',
+                ['action_url' => '/admin/apps', 'action_text' => '前往应用列表']
             ));
         }
 
@@ -530,13 +533,15 @@ class SiteController extends BaseController
         if (! $crossService::enabled()) {
             return response()->json(ApiResponse::error(
                 40003,
-                '站点目录「' . $path . '」在文件管理器根目录之外：请到「文件管理器 → 应用设置 → 跨目录」开启跨目录（依赖「本地服务」应用）后重试'
+                '站点目录「' . $path . '」在文件管理器根目录之外：请到「文件管理器 → 应用设置 → 跨目录」开启跨目录（依赖「本地服务」应用）后重试',
+                ['action_url' => '/admin/cmspro/filemanager/settings', 'action_text' => '前往文件管理器设置']
             ));
         }
         if (! $crossService::can('view')) {
             return response()->json(ApiResponse::error(
                 40003,
-                '跨目录「查看」权限未开启，请到「文件管理器 → 应用设置 → 跨目录」勾选「查看」后重试'
+                '跨目录「查看」权限未开启，请到「文件管理器 → 应用设置 → 跨目录」勾选「查看」后重试',
+                ['action_url' => '/admin/cmspro/filemanager/settings', 'action_text' => '前往文件管理器设置']
             ));
         }
 
