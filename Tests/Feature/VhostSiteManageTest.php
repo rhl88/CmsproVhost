@@ -72,6 +72,7 @@ class VhostSiteManageTest extends VhostTestCase
             ->assertSee('demo.example.com')
             ->assertSee('域名管理')
             ->assertSee('runPathList', false)
+            ->assertSee('rewriteHint', false)
             ->assertSee('伪静态');
     }
 

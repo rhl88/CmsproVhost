@@ -125,8 +125,8 @@
             {{-- 伪静态 --}}
             <div class="pane" id="paneRewrite">
                 <div class="card">
-                    <div class="hint"><i class="fa fa-info-circle"></i> 填写 nginx 伪静态规则（如 location / { try_files $uri $uri/ /index.php?$query_string; }），保存后立即重载 Web 服务。</div>
-                    <textarea id="rewriteArea" class="code-area" placeholder="location / {&#10;    try_files $uri $uri/ /index.php?$query_string;&#10;}" spellcheck="false"></textarea>
+                    <div class="hint" id="rewriteHint"><i class="fa fa-info-circle"></i> 只能填写 location 内可用的指令（try_files、rewrite、if、return、deny 等），不要写 location / server 块，保存后立即重载 Web 服务。</div>
+                    <textarea id="rewriteArea" class="code-area" placeholder="try_files $uri $uri/ /index.php?$query_string;" spellcheck="false"></textarea>
                     <div class="pane-foot">
                         <button type="button" class="layui-btn layui-btn-normal layui-btn-sm" id="btnSaveRewrite" data-permission="cmspro.vhost.site.operate">
                             <i class="layui-icon layui-icon-ok"></i> 保存伪静态
@@ -339,13 +339,23 @@ layui.use(['form', 'layer', 'jquery'], function () {
         save('POST', { cert: cert, key: key }, BASE + '/ssl', 'SSL 证书已保存');
     });
 
-    // PHP 版本候选：面板已装版本
+    // PHP 版本候选：面板已装版本；同时按面板系统切换伪静态提示
     $.get('/admin/cmspro/vhost/api/sites/meta', function (res) {
         if (!res || res.code !== 0 || !res.data) { return; }
         var options = (res.data.php_versions || []).map(function (v) {
             return '<option value="' + v.version + '">' + (v.name || ('PHP ' + v.version)) + '</option>';
         }).join('');
         $('#phpVerList').html(options);
+
+        // Linux 面板把伪静态文件 include 在 location / 内，不能写 location 块；
+        // Windows 面板 include 在 server 层，location 块可用。
+        var hint = res.data.os === 'linux'
+            ? 'Linux 面板把伪静态文件 include 在 location / 内，只能写 location 内合法指令（try_files、rewrite、if、return、deny 等），写 location 块会报 “location directive is not allowed here”。示例：try_files $uri $uri/ /index.php?$query_string;'
+            : '可写 server 级片段，location 块也可用。示例：location / { try_files $uri $uri/ /index.php?$query_string; }';
+        $('#rewriteHint').html('<i class="fa fa-info-circle"></i> ' + esc(hint));
+        $('#rewriteArea').attr('placeholder', res.data.os === 'linux'
+            ? 'try_files $uri $uri/ /index.php?$query_string;'
+            : 'location / {&#10;    try_files $uri $uri/ /index.php?$query_string;&#10;}');
     });
 
     // 运行目录候选：站点目录下的一级子目录（面板不可达时保留手动输入）
