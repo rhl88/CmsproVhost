@@ -73,7 +73,10 @@ class VhostSiteManageTest extends VhostTestCase
             ->assertSee('域名管理')
             ->assertSee('runPathList', false)
             ->assertSee('rewriteHint', false)
-            ->assertSee('伪静态');
+            ->assertSee('伪静态')
+            // 面板已把伪静态文件改成 server 级 include，提示不能再声称「只能写 location 内指令」
+            ->assertDontSee('include 在 location / 内', false)
+            ->assertSee('server 级片段', false);
     }
 
     public function test_directories_lists_site_subfolders(): void

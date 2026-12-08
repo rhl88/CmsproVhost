@@ -1,6 +1,6 @@
 # CmsPro 虚拟主机应用 · 特性清单
 
-> 应用版本：1.2.0（应用 ID：`cmspro.vhost`）
+> 应用版本：1.3.7（应用 ID：`cmspro.vhost`）
 
 ## 应用定位
 
@@ -36,6 +36,7 @@
 - **文件**：`createDir`、`deleteDir`、`deleteFile`、`copyFile`、`readFile`、`saveFile`、`fileList`、`uploadFile`、`downloadToFile`、`unzip`
 - **计划任务 / 查询**：`addCrontab`、`delCrontab`、`executeCrontabScript`、`crontabLogs`、`queryTable`
 - **异步执行约定**：Linux CmsProPC 的 `/host/v1/crontab/execute` 与宝塔手动执行一致，启动脚本后立即返回 `started/pid`，脚本在独立会话中继续运行；SaaS 开通编排通过 `.done`/`.error` 标记和 `crontabLogs` 轮询结果，避免下载、解压、安装等长任务占住 HTTP 请求。
+- **伪静态片段语义**：`siteRewrite` / `setSiteRewrite` 只转发文本，不解析规则内容。伪静态文件由面板按 server 级片段加载，`location` 块可写；CmsProPC Linux 面板检测到片段自带 `location /` 时不再生成默认 `location /`，Windows 面板仍固定生成默认 `location /`（片段里重复写会报 `duplicate location "/"`）。站点管理页提示文案按 `meta` 返回的 `os` 自适应这两点差异，不再声称「Linux 只能写 location 内指令」。
 
 ## 安全边界
 

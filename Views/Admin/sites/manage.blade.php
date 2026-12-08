@@ -125,7 +125,7 @@
             {{-- 伪静态 --}}
             <div class="pane" id="paneRewrite">
                 <div class="card">
-                    <div class="hint" id="rewriteHint"><i class="fa fa-info-circle"></i> 只能填写 location 内可用的指令（try_files、rewrite、if、return、deny 等），不要写 location / server 块，保存后立即重载 Web 服务。</div>
+                    <div class="hint" id="rewriteHint"><i class="fa fa-info-circle"></i> 伪静态按 server 级片段加载，可写 location 块；不要写 server、http、root、listen 等块级或面板托管指令，保存后立即重载 Web 服务。</div>
                     <textarea id="rewriteArea" class="code-area" placeholder="try_files $uri $uri/ /index.php?$query_string;" spellcheck="false"></textarea>
                     <div class="pane-foot">
                         <button type="button" class="layui-btn layui-btn-normal layui-btn-sm" id="btnSaveRewrite" data-permission="cmspro.vhost.site.operate">
@@ -347,15 +347,15 @@ layui.use(['form', 'layer', 'jquery'], function () {
         }).join('');
         $('#phpVerList').html(options);
 
-        // Linux 面板把伪静态文件 include 在 location / 内，不能写 location 块；
-        // Windows 面板 include 在 server 层，location 块可用。
+        // 伪静态文件在 Linux（CmsProPC 新版）与 Windows 面板都按 server 级片段加载，
+        // location 块可以写；差异只在默认 location /：Linux 面板检测到片段自带 location /
+        // 会改由该片段接管根路径，Windows 面板仍固定生成默认 location /（重复会报错）。
         var hint = res.data.os === 'linux'
-            ? 'Linux 面板把伪静态文件 include 在 location / 内，只能写 location 内合法指令（try_files、rewrite、if、return、deny 等），写 location 块会报 “location directive is not allowed here”。示例：try_files $uri $uri/ /index.php?$query_string;'
-            : '可写 server 级片段，location 块也可用。示例：location / { try_files $uri $uri/ /index.php?$query_string; }';
+            ? '伪静态按 server 级片段加载（位于 server 内、location 之前），location 块可写；自己写了 location / 会用它接管根路径并替换面板默认的 try_files。不要写 server、http、root、listen 等块级或面板托管指令。'
+            : '伪静态按 server 级片段加载，location 块可写，但不要再写 location /（面板已生成默认 location /，重复会报 duplicate location）。不要写 server、http、root、listen 等块级或面板托管指令。';
         $('#rewriteHint').html('<i class="fa fa-info-circle"></i> ' + esc(hint));
-        $('#rewriteArea').attr('placeholder', res.data.os === 'linux'
-            ? 'try_files $uri $uri/ /index.php?$query_string;'
-            : 'location / {&#10;    try_files $uri $uri/ /index.php?$query_string;&#10;}');
+        // jQuery .attr 不会解码 HTML 实体，占位符里的换行要用真实换行符
+        $('#rewriteArea').attr('placeholder', 'if (!-e $request_filename) {\n    rewrite ^(.*)$ /index.php?s=$1 last;\n}');
     });
 
     // 运行目录候选：站点目录下的一级子目录（面板不可达时保留手动输入）
