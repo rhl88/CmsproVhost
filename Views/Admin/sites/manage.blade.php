@@ -51,6 +51,17 @@
         .code-area:focus { border-color: #1e9fff; }
         .ssl-status { font-size: 13px; color: #4e5969; margin-bottom: 12px; }
         .ssl-status b { color: #1f2329; }
+        /* 数据库凭据 */
+        .db-box { border: 1px solid #e6e6e6; border-radius: 3px; background: #fafafa; padding: 4px 12px; max-width: 560px; }
+        .db-row { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-bottom: 1px dashed #eee; font-size: 13px; }
+        .db-row:last-child { border-bottom: none; }
+        .db-key { width: 64px; flex: 0 0 64px; color: #8a8f99; }
+        .db-val { flex: 1; min-width: 0; color: #1f2329; font-family: Consolas, Monaco, monospace; word-break: break-all; }
+        .db-val.masked { letter-spacing: 2px; }
+        .db-btn { font-size: 12px; color: #1e9fff; cursor: pointer; }
+        .db-btn:hover { text-decoration: underline; }
+        .db-empty { font-size: 13px; color: #8a8f99; }
+        .db-empty .layui-btn { margin-left: 8px; }
     </style>
 </head>
 <body>
@@ -91,6 +102,38 @@
                             <div class="layui-input-block">
                                 <input type="text" id="fRunPath" class="layui-input" style="max-width:320px;" list="runPathList" value="{{ $site['run_path'] ?? '/' }}" placeholder="/" maxlength="255" autocomplete="off">
                                 <datalist id="runPathList"></datalist>
+                            </div>
+                        </div>
+                        <div class="layui-form-item">
+                            <label class="layui-form-label">数据库<i class="layui-icon layui-icon-tips field-tips" data-tips="建站时自动创建，密码只保存在本站点程序里，面板不回读"></i></label>
+                            <div class="layui-input-block">
+                                @if (!empty($database))
+                                    <div class="db-box" id="dbBox">
+                                        <div class="db-row">
+                                            <span class="db-key">库名</span>
+                                            <span class="db-val">{{ $database['db_name'] }}</span>
+                                            <a class="db-btn" data-copy="{{ $database['db_name'] }}">复制</a>
+                                        </div>
+                                        <div class="db-row">
+                                            <span class="db-key">账号</span>
+                                            <span class="db-val">{{ $database['db_user'] }}</span>
+                                            <a class="db-btn" data-copy="{{ $database['db_user'] }}">复制</a>
+                                        </div>
+                                        <div class="db-row">
+                                            <span class="db-key">密码</span>
+                                            <span class="db-val masked" id="dbPass" data-real="{{ $database['db_password'] }}">••••••••</span>
+                                            <a class="db-btn" id="btnTogglePass">显示</a>
+                                            <a class="db-btn" data-copy="{{ $database['db_password'] }}">复制</a>
+                                        </div>
+                                    </div>
+                                @else
+                                    <div class="db-empty" id="dbEmpty">
+                                        暂无数据库信息
+                                        <button type="button" class="layui-btn layui-btn-primary layui-btn-xs" id="btnCreateDb" data-permission="cmspro.vhost.site.operate">
+                                            创建数据库
+                                        </button>
+                                    </div>
+                                @endif
                             </div>
                         </div>
                         <div class="pane-foot">
@@ -368,6 +411,59 @@ layui.use(['form', 'layer', 'jquery'], function () {
         if (res.data.warning) {
             layer.msg(res.data.warning, { icon: 0, time: 3000 });
         }
+    });
+
+    // 数据库凭据：复制 / 密码显隐 / 老站点补建
+    $(document).on('click', '.db-btn[data-copy]', function () {
+        var text = String($(this).attr('data-copy') || '');
+        if (!text) { return; }
+        var btn = this;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(text).then(function () {
+                layer.msg('已复制', { icon: 1, time: 1200 });
+            }, function () {
+                layer.msg('复制失败，请手动选中复制', { icon: 2 });
+            });
+        } else {
+            var tmp = $('<textarea>').val(text).appendTo('body').select();
+            document.execCommand('copy');
+            tmp.remove();
+            layer.msg('已复制', { icon: 1, time: 1200 });
+        }
+        $(btn).text('已复制').css('color', '#00b42a');
+        setTimeout(function () { $(btn).text('复制').css('color', ''); }, 1200);
+    });
+
+    $('#btnTogglePass').on('click', function () {
+        var $v = $('#dbPass');
+        var shown = $v.data('shown') === true;
+        $v.text(shown ? '••••••••' : String($v.attr('data-real') || ''));
+        $v.toggleClass('masked', !shown);
+        $v.data('shown', !shown);
+        $(this).text(shown ? '显示' : '隐藏');
+    });
+
+    $('#btnCreateDb').on('click', function () {
+        var btn = this;
+        if (busy) { return; }
+        busy = true;
+        $.ajax({
+            url: BASE + '/database',
+            type: 'POST',
+            dataType: 'json',
+            success: function (res) {
+                if (res && res.code === 0) {
+                    layer.msg('数据库已创建', { icon: 1, time: 1200 }, function () { location.reload(); });
+                } else {
+                    layer.msg((res && res.message) || '创建失败', { icon: 2, time: 3000 });
+                }
+            },
+            error: function (xhr) {
+                layer.msg((xhr.responseJSON && xhr.responseJSON.message) || '创建失败', { icon: 2, time: 3000 });
+            },
+            complete: function () { busy = false; }
+        });
+        $(btn).prop('disabled', true);
     });
 
     form.render();

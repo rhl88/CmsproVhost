@@ -5,14 +5,15 @@ namespace App\Apps\CmsproVhost;
 use App\Models\ConfigGroup;
 use App\Models\ConfigItem;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
 /**
  * 虚拟主机应用 · 安装 / 卸载 / 升级脚本。
  *
- * 本应用无数据库表与运行时目录，安装脚本只负责以 manifest.json 为唯一基准
- * 三向同步配置组与配置项（新增 / 保留用户 value / 删除残留），并保证卸载可逆。
+ * 安装脚本负责：执行 Migrations（站点数据库凭据表）、以 manifest.json 为唯一基准
+ * 三向同步配置组与配置项（新增 / 保留用户 value / 删除残留），卸载时删表并清理配置。
  */
 class Install
 {
@@ -30,6 +31,7 @@ class Install
 
     public function install(): void
     {
+        $this->runMigrations();
         $this->seedDefaultConfigs();
         $this->clearAppCache();
         Log::info(self::LOG_TAG . '安装完成');
@@ -37,7 +39,7 @@ class Install
 
     public function uninstall(): void
     {
-        // 无数据库表，禁止在此手动删表；仅清理配置
+        $this->rollbackMigrations();
         $this->removeConfigs();
         $this->clearAppCache();
         Log::info(self::LOG_TAG . '卸载完成');
@@ -45,10 +47,63 @@ class Install
 
     public function upgrade(string $fromVersion, string $toVersion): void
     {
+        $this->runMigrations();
         $this->seedDefaultConfigs();
         $this->cleanObsoleteFiles();
         $this->clearAppCache();
         Log::info(self::LOG_TAG . "升级完成：{$fromVersion} → {$toVersion}");
+    }
+
+    /** 执行 Migrations 目录中的迁移（已记录在 migrations 表的跳过）。 */
+    protected function runMigrations(): void
+    {
+        $dir = __DIR__ . '/Migrations';
+        if (! is_dir($dir)) {
+            return;
+        }
+
+        foreach (glob($dir . '/*.php') ?: [] as $file) {
+            $name = pathinfo($file, PATHINFO_FILENAME);
+            if (DB::table('migrations')->where('migration', $name)->exists()) {
+                continue;
+            }
+
+            $migration = require $file;
+            if (! is_object($migration) || ! method_exists($migration, 'up')) {
+                continue;
+            }
+
+            $migration->up();
+            DB::table('migrations')->insert([
+                'migration' => $name,
+                'batch' => (int) DB::table('migrations')->max('batch') + 1,
+            ]);
+        }
+    }
+
+    /** 回滚本应用的迁移（卸载时删表，与迁移里的 down() 保持一致）。 */
+    protected function rollbackMigrations(): void
+    {
+        $dir = __DIR__ . '/Migrations';
+        if (! is_dir($dir)) {
+            return;
+        }
+
+        $files = glob($dir . '/*.php') ?: [];
+        usort($files, static fn (string $a, string $b): int => strcmp($b, $a));
+
+        foreach ($files as $file) {
+            $name = pathinfo($file, PATHINFO_FILENAME);
+            if (! DB::table('migrations')->where('migration', $name)->exists()) {
+                continue;
+            }
+
+            $migration = require $file;
+            if (is_object($migration) && method_exists($migration, 'down')) {
+                $migration->down();
+            }
+            DB::table('migrations')->where('migration', $name)->delete();
+        }
     }
 
     /**

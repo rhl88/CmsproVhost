@@ -2,6 +2,7 @@
 
 namespace App\Apps\CmsproVhost\Controllers\Admin;
 
+use App\Apps\CmsproVhost\Services\SiteDatabaseService;
 use App\Apps\CmsproVhost\Services\VhostApiException;
 use App\Apps\CmsproVhost\Services\VhostConnectionService;
 use App\Http\Responses\ApiResponse;
@@ -132,14 +133,25 @@ class SiteController extends BaseController
         }
 
         try {
-            $siteId = VhostConnectionService::client()->addSite(
+            $client = VhostConnectionService::client();
+            $siteId = $client->addSite(
                 $domain,
                 $path,
                 $phpVersion,
                 (string) ($data['ps'] ?? '')
             );
 
-            return response()->json(ApiResponse::success(['siteId' => $siteId], '站点创建成功'));
+            // 建站即建库：库名 / 账号 / 密码由本应用生成并留存，管理页展示；
+            // 建库失败不回滚站点，只把原因带回去。
+            $db = SiteDatabaseService::ensure($siteId, $domain, $client);
+
+            $payload = [
+                'siteId' => $siteId,
+                'database' => SiteDatabaseService::present($db['record']),
+                'warning' => $db['warning'],
+            ];
+
+            return response()->json(ApiResponse::success($payload, '站点创建成功'));
         } catch (VhostApiException $e) {
             return response()->json(ApiResponse::error(50001, '站点创建失败：' . $e->getMessage()));
         } catch (Throwable $e) {
@@ -232,6 +244,7 @@ class SiteController extends BaseController
         return view('cmspro.vhost::Admin.sites.manage', [
             'site' => $site,
             'preferredPhp' => $preferredPhp,
+            'database' => SiteDatabaseService::present(SiteDatabaseService::get($siteId)),
         ]);
     }
 
@@ -268,6 +281,7 @@ class SiteController extends BaseController
             'domains' => [],
             'rewrite' => '',
             'ssl' => ['status' => false, 'key' => '', 'cert' => ''],
+            'database' => SiteDatabaseService::present(SiteDatabaseService::get($siteId)),
             'warnings' => [],
         ];
 
@@ -508,6 +522,45 @@ class SiteController extends BaseController
 
             return response()->json(ApiResponse::success($data, '目录列表读取失败，可手动填写'));
         }
+    }
+
+    /**
+     * 为已有站点补建数据库（幂等：已建库直接返回现有凭据）。
+     *
+     * 老站点在「建站即建库」上线前创建，没有凭据记录，管理页用此接口补齐。
+     */
+    public function createDatabase(string $id): JsonResponse
+    {
+        if (! $this->hasPermission('site.operate')) {
+            return $this->forbidden('管理站点');
+        }
+
+        $siteId = (int) $id;
+        if ($siteId <= 0) {
+            return response()->json(ApiResponse::error(40001, '站点 ID 无效'));
+        }
+
+        try {
+            $client = VhostConnectionService::client();
+            $site = $this->findSite($client->sites(), $siteId);
+        } catch (Throwable $e) {
+            return response()->json(ApiResponse::error(50001, '站点信息读取失败：' . $e->getMessage()));
+        }
+
+        if ($site === null) {
+            return response()->json(ApiResponse::error(40401, '站点不存在'));
+        }
+
+        $domain = (string) ($site['name'] ?? '');
+        $db = SiteDatabaseService::ensure($siteId, $domain, $client);
+        if ($db['warning'] !== '') {
+            return response()->json(ApiResponse::error(50001, $db['warning']));
+        }
+
+        return response()->json(ApiResponse::success(
+            ['database' => SiteDatabaseService::present($db['record'])],
+            '数据库已就绪'
+        ));
     }
 
     /**
@@ -777,6 +830,8 @@ class SiteController extends BaseController
                 $client->stopSite($siteId, $domain);
             } else {
                 $client->deleteSite($siteId, $domain);
+                // 站点删除后清掉本地数据库凭据（面板库与账号不在此处理）
+                SiteDatabaseService::forget($siteId);
             }
 
             return response()->json(ApiResponse::success(null, $label . '成功'));
