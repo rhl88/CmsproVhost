@@ -27,6 +27,8 @@ Route::get('/api/sites/{id}/detail', [SiteController::class, 'detail'])->whereNu
 Route::post('/api/sites/{id}/domains', [SiteController::class, 'syncDomains'])->whereNumber('id')->name('sites.domains');
 Route::post('/api/sites/{id}/rewrite', [SiteController::class, 'saveRewrite'])->whereNumber('id')->name('sites.rewrite');
 Route::post('/api/sites/{id}/ssl', [SiteController::class, 'saveSsl'])->whereNumber('id')->name('sites.ssl');
+// 打开站点文件浏览（校验文件管理器应用与跨目录开关后返回跳转地址）
+Route::get('/api/sites/{id}/files', [SiteController::class, 'files'])->whereNumber('id')->name('sites.files');
 Route::post('/api/sites/{id}/start', [SiteController::class, 'start'])->whereNumber('id')->name('sites.start');
 Route::post('/api/sites/{id}/stop', [SiteController::class, 'stop'])->whereNumber('id')->name('sites.stop');
 Route::post('/api/sites/{id}/delete', [SiteController::class, 'destroy'])->whereNumber('id')->name('sites.delete');

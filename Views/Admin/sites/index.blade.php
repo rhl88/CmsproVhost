@@ -76,6 +76,7 @@
 @verbatim
 <div>
     <a class="layui-btn layui-btn-xs layui-btn-primary" lay-event="edit" data-permission="cmspro.vhost.site.operate">编辑</a>
+    <a class="layui-btn layui-btn-xs layui-btn-normal" lay-event="files" data-permission="cmspro.vhost.site.view">文件</a>
     <a class="layui-btn layui-btn-xs" lay-event="start" data-permission="cmspro.vhost.site.operate">启动</a>
     <a class="layui-btn layui-btn-xs" lay-event="stop" data-permission="cmspro.vhost.site.operate">停止</a>
     <a class="layui-btn layui-btn-xs layui-btn-danger" lay-event="del" data-permission="cmspro.vhost.site.operate">删除</a>
@@ -223,6 +224,41 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
         });
     }
 
+    // 打开站点文件：后端先校验「文件管理器」是否安装/启用、跨目录是否开启，
+    // 再把站点目录作为初始路径传给文件浏览页（根内相对路径，根外绝对路径）
+    function openFiles(row) {
+        if (busy) { return; }
+        busy = true;
+        var loadIdx = layer.load();
+        $.get(API + '/' + row.id + '/files', function (res) {
+            layer.close(loadIdx);
+            busy = false;
+            if (res.code !== 0 || !res.data || !res.data.url) {
+                layer.msg(res.message || '无法打开站点文件', { icon: 2, time: 4000 });
+                return;
+            }
+            layer.open({
+                type: 2,
+                title: '站点文件 · ' + (row.name || row.id),
+                area: ['92%', '86%'],
+                shade: [0.5, '#000'],
+                shadeClose: 0,
+                closeBtn: 1,
+                content: res.data.url
+            });
+        }).fail(function (xhr) {
+            layer.close(loadIdx);
+            busy = false;
+            if (xhr.status === 401) { return; }
+            var msg = '无法打开站点文件';
+            try {
+                var body = JSON.parse(xhr.responseText) || {};
+                msg = body.message || msg;
+            } catch (e) {}
+            layer.msg(msg, { icon: 2, time: 3000 });
+        });
+    }
+
     table.render({
         elem: '#siteTable',
         url: API,
@@ -244,7 +280,7 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
             { field: 'php_version', title: 'PHP', width: 90 },
             { field: 'status', title: '状态', width: 100, templet: '#statusTpl' },
             { field: 'run_path', title: '运行目录', width: 120 },
-            { title: '操作', width: 230, fixed: 'right', templet: '#opsTpl' }
+            { title: '操作', width: 300, fixed: 'right', templet: '#opsTpl' }
         ]],
         done: function () {
             hidePermButtons();
@@ -340,6 +376,10 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
         var data = obj.data;
         if (obj.event === 'edit') {
             openManage(data);
+            return;
+        }
+        if (obj.event === 'files') {
+            openFiles(data);
             return;
         }
         if (obj.event === 'start' || obj.event === 'stop') {

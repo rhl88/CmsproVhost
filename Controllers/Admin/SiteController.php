@@ -5,6 +5,7 @@ namespace App\Apps\CmsproVhost\Controllers\Admin;
 use App\Apps\CmsproVhost\Services\VhostApiException;
 use App\Apps\CmsproVhost\Services\VhostConnectionService;
 use App\Http\Responses\ApiResponse;
+use App\Models\AppModel;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Throwable;
@@ -439,6 +440,143 @@ class SiteController extends BaseController
         } catch (Throwable $e) {
             return response()->json(ApiResponse::error(50001, 'SSL 保存失败：' . $e->getMessage()));
         }
+    }
+
+    /**
+     * 打开当前站点的文件浏览页。
+     *
+     * 站点目录在「文件管理器」根目录内时直接可按相对路径浏览；在根目录之外必须
+     * 开启文件管理器的「跨目录」（依赖「本地服务」Go 进程，不受 open_basedir 限制），
+     * 否则按相对路径解析只会得到「超出允许范围」。
+     */
+    public function files(string $id): JsonResponse
+    {
+        if (! $this->hasPermission('site.view')) {
+            return $this->forbidden('查看站点文件');
+        }
+
+        $siteId = (int) $id;
+        if ($siteId <= 0) {
+            return response()->json(ApiResponse::error(40001, '站点 ID 无效'));
+        }
+
+        try {
+            $site = $this->findSite(VhostConnectionService::client()->sites(), $siteId);
+        } catch (Throwable $e) {
+            return response()->json(ApiResponse::error(50001, '站点信息读取失败：' . $e->getMessage()));
+        }
+
+        if ($site === null) {
+            return response()->json(ApiResponse::error(40401, '站点不存在'));
+        }
+
+        $path = trim((string) ($site['path'] ?? ''));
+        if ($path === '') {
+            return response()->json(ApiResponse::error(40001, '该站点未记录站点目录，无法打开文件浏览'));
+        }
+
+        // 1) 文件管理器应用：未安装 / 未启用分别给出可执行提示
+        $fileAppId = 'cmspro.filemanager';
+        try {
+            $installed = AppModel::where('app_id', $fileAppId)->installed()->exists();
+            $enabled = $installed && AppModel::where('app_id', $fileAppId)->enabled()->exists();
+        } catch (Throwable) {
+            $installed = false;
+            $enabled = false;
+        }
+
+        if (! $installed) {
+            return response()->json(ApiResponse::error(
+                40002,
+                '未安装「文件管理器」应用：请先在应用市场安装 cmspro.filemanager 并启用后重试'
+            ));
+        }
+        if (! $enabled) {
+            return response()->json(ApiResponse::error(
+                40002,
+                '「文件管理器」应用已安装但未启用，请先启用后再打开站点文件'
+            ));
+        }
+
+        $crossService = '\App\Apps\CmsproFilemanager\Services\CrossDirectoryService';
+        $pathSecurity = '\App\Apps\CmsproFilemanager\Services\PathSecurityService';
+        if (! class_exists($crossService)) {
+            return response()->json(ApiResponse::error(
+                40002,
+                '当前「文件管理器」版本不支持跨目录浏览，请升级到最新版本'
+            ));
+        }
+
+        // 2) 站点目录在文件管理器根目录内 → 不需要跨目录
+        $root = '';
+        if (class_exists($pathSecurity)) {
+            try {
+                $root = (string) app($pathSecurity)->getRootPath();
+            } catch (Throwable) {
+                $root = '';
+            }
+        }
+
+        $relative = $this->relativeInsideRoot($path, $root);
+        if ($relative !== null) {
+            return response()->json(ApiResponse::success([
+                'url' => '/admin/cmspro/filemanager/files?path=' . rawurlencode($relative),
+                'path' => $path,
+                'mode' => 'root',
+            ]));
+        }
+
+        // 3) 站外目录：必须开启跨目录并具备「查看」权限
+        if (! $crossService::enabled()) {
+            return response()->json(ApiResponse::error(
+                40003,
+                '站点目录「' . $path . '」在文件管理器根目录之外：请到「文件管理器 → 应用设置 → 跨目录」开启跨目录（依赖「本地服务」应用）后重试'
+            ));
+        }
+        if (! $crossService::can('view')) {
+            return response()->json(ApiResponse::error(
+                40003,
+                '跨目录「查看」权限未开启，请到「文件管理器 → 应用设置 → 跨目录」勾选「查看」后重试'
+            ));
+        }
+
+        return response()->json(ApiResponse::success([
+            'url' => '/admin/cmspro/filemanager/files?path=' . rawurlencode($path),
+            'path' => $path,
+            'mode' => 'cross',
+        ]));
+    }
+
+    /**
+     * 目标路径是否在根目录内：在则返回相对路径（与根相同返回空串），否则返回 null
+     */
+    private function relativeInsideRoot(string $path, string $root): ?string
+    {
+        if (trim($root) === '') {
+            return null;
+        }
+
+        $strip = static fn (string $p): string => rtrim(str_replace('\\', '/', trim($p)), '/');
+        $abs = $strip($path);
+        $base = $strip($root);
+
+        if ($base === '' || $abs === '') {
+            return null;
+        }
+
+        // Windows 路径大小写不敏感，比较时统一小写，返回的仍是原路径片段
+        $cmpAbs = PHP_OS_FAMILY === 'Windows' ? strtolower($abs) : $abs;
+        $cmpBase = PHP_OS_FAMILY === 'Windows' ? strtolower($base) : $base;
+
+        if ($cmpAbs === $cmpBase) {
+            return '';
+        }
+
+        if (str_starts_with($cmpAbs, $cmpBase . '/')) {
+            return ltrim(substr($abs, strlen($base)), '/');
+        }
+
+        return null;
     }
 
     /**
