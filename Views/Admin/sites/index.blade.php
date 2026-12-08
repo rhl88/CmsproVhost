@@ -75,7 +75,7 @@
 <script type="text/html" id="opsTpl">
 @verbatim
 <div>
-    <a class="layui-btn layui-btn-xs layui-btn-primary" lay-event="edit" data-permission="cmspro.vhost.site.operate">编辑</a>
+    <a class="layui-btn layui-btn-xs layui-btn-primary" lay-event="edit" data-permission="cmspro.vhost.site.operate">管理</a>
     <a class="layui-btn layui-btn-xs layui-btn-normal" lay-event="files" data-permission="cmspro.vhost.site.view">文件</a>
     <a class="layui-btn layui-btn-xs" lay-event="start" data-permission="cmspro.vhost.site.operate">启动</a>
     <a class="layui-btn layui-btn-xs" lay-event="stop" data-permission="cmspro.vhost.site.operate">停止</a>

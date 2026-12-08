@@ -154,6 +154,51 @@ class VhostSiteCrudTest extends VhostTestCase
         Http::assertNothingSent();
     }
 
+    public function test_list_normalizes_linux_site_row_fields(): void
+    {
+        $this->actingAdmin();
+        Http::fake([
+            '*/host/v1/site/list' => Http::response(['ok' => true, 'data' => [
+                [
+                    'id' => 7,
+                    'name' => 'lin.example.com',
+                    'path' => '/www/lin.example.com',
+                    'status' => '1',
+                    'ps' => '',
+                    'addtime' => '',
+                    'runPath' => '/public',
+                    'php' => '83',
+                    'domains' => ['lin.example.com'],
+                    'siteName' => 'lin',
+                ],
+                [
+                    'id' => 8,
+                    'name' => 'off.example.com',
+                    'path' => '/www/off.example.com',
+                    'status' => '0',
+                    'runPath' => '/',
+                    'php' => '83',
+                ],
+            ]]),
+        ]);
+
+        $this->getJson(self::BASE . '/api/sites')
+            ->assertOk()
+            ->assertJsonPath('data.0.status', 1)
+            ->assertJsonPath('data.0.php_version', '83')
+            ->assertJsonPath('data.0.run_path', '/public')
+            ->assertJsonPath('data.1.status', 0);
+    }
+
+    public function test_site_page_shows_manage_action_label(): void
+    {
+        $this->actingAdmin();
+
+        $this->get(self::BASE . '/sites')
+            ->assertOk()
+            ->assertSee('>管理</a>', false);
+    }
+
     public function test_meta_returns_php_versions_and_sites_path(): void
     {
         $this->actingAdmin();

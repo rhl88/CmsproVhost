@@ -266,15 +266,63 @@ class VhostApiClient
     {
         $row = $this->request('/host/v1/site/find', ['domain' => $domain]);
 
-        return is_array($row) && $row !== [] ? $row : null;
+        return is_array($row) && $row !== [] ? self::normalizeSiteRow($row) : null;
     }
 
     /** @return array<int, array<string, mixed>> */
     public function sites(): array
     {
         $rows = $this->request('/host/v1/site/list');
+        if (! is_array($rows)) {
+            return [];
+        }
 
-        return is_array($rows) ? array_values($rows) : [];
+        $normalized = [];
+        foreach ($rows as $row) {
+            if (is_array($row)) {
+                $normalized[] = self::normalizeSiteRow($row);
+            }
+        }
+
+        return $normalized;
+    }
+
+    /**
+     * 站点行字段归一：两套面板返回的键名不同，统一成 Windows 面板口径。
+     *
+     * - Windows：`status` 为 int(1/0)、`php_version`、`run_path`
+     * - Linux：`status` 为字符串（"1"/"0"）、`php`、`runPath`，另含 `domains` / `siteName`
+     *
+     * 不归一会导致 Linux 节点上列表状态恒为「已停止」、PHP 版本与运行目录列空白。
+     *
+     * @param array<string,mixed> $row
+     * @return array<string,mixed>
+     */
+    public static function normalizeSiteRow(array $row): array
+    {
+        if (array_key_exists('status', $row)) {
+            $value = $row['status'];
+            $row['status'] = ($value === true || $value === 1 || (string) $value === '1') ? 1 : 0;
+        } elseif (array_key_exists('stopped', $row)) {
+            // Linux 内部字段：stopped=true 表示已停止
+            $row['status'] = empty($row['stopped']) ? 1 : 0;
+        } else {
+            $row['status'] = 0;
+        }
+
+        if (trim((string) ($row['php_version'] ?? '')) === '') {
+            $row['php_version'] = (string) ($row['php'] ?? '');
+        }
+
+        if (trim((string) ($row['run_path'] ?? '')) === '') {
+            $row['run_path'] = (string) ($row['runPath'] ?? '');
+        }
+
+        if ((string) ($row['name'] ?? '') === '') {
+            $row['name'] = (string) ($row['siteName'] ?? '');
+        }
+
+        return $row;
     }
 
     public function siteBackup(int $btSiteId): void

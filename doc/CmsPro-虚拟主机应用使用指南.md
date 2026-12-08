@@ -62,3 +62,4 @@ CmsProPC 虚拟主机桥接应用：把 CmsProPC 控制面板的 `/host/v1/*` �
 | 站点管理接口返回 `Exception::__construct(): Argument #2 ($code) must be of type int, string given` | 1.3.0 及更早版本在「未安装 CmsproSaas」的节点上，异常降级分支沿用了 PHP 内置异常签名，导致所有面板错误路径被覆盖成 TypeError。升级到 1.3.1 即可；同时说明当前 `接口密钥` 未配置（属于未配置时的报错路径）。 |
 | 站点管理提示「尚未配置接口密钥」 | 到「应用设置 → 连接设置」填面板「设置」中的 API 密钥。 |
 | 删除站点后目录仍在 | 面板 `/host/v1/site/delete` 目前只删站点记录、不删目录，属面板既有行为，需面板侧支持。 |
+| Linux 节点上站点状态恒为「已停止」、PHP 版本/运行目录为空 | 1.3.4 及更早版本未归一 Linux 面板字段（`status` 为字符串、版本键为 `php`、运行目录键为 `runPath`）。1.3.5 起 `VhostApiClient` 统一归一为 Windows 口径，升级即可。 |
