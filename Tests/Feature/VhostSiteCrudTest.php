@@ -61,15 +61,47 @@ class VhostSiteCrudTest extends VhostTestCase
         Http::assertSent(fn ($request) => $request['php_version'] === '83');
     }
 
-    public function test_store_rejects_path_without_drive_letter(): void
+    public function test_store_accepts_linux_absolute_path(): void
+    {
+        $this->actingAdmin();
+        Http::fake([
+            '*/host/v1/site/add' => Http::response(['ok' => true, 'data' => ['siteId' => 31]]),
+        ]);
+
+        $this->postJson(self::BASE . '/api/sites', [
+            'domain' => 'lin.example.com',
+            'path' => '//www//lin.example.com/',
+            'php_version' => '83',
+        ])->assertOk()->assertJsonPath('code', 0)->assertJsonPath('data.siteId', 31);
+
+        Http::assertSent(fn ($request) => str_contains($request->url(), '/host/v1/site/add')
+            && $request['path'] === '/www/lin.example.com');
+    }
+
+    public function test_store_rejects_relative_path(): void
     {
         $this->actingAdmin();
         Http::fake();
 
         $this->postJson(self::BASE . '/api/sites', [
             'domain' => 'demo.example.com',
-            'path' => '/www/demo',
+            'path' => 'www/demo',
         ])->assertOk()->assertJsonPath('code', 40001);
+
+        Http::assertNothingSent();
+    }
+
+    public function test_store_rejects_path_traversal_and_root(): void
+    {
+        $this->actingAdmin();
+        Http::fake();
+
+        foreach (['/www/../etc', '/', 'D:/', 'D:\\'] as $path) {
+            $this->postJson(self::BASE . '/api/sites', [
+                'domain' => 'demo.example.com',
+                'path' => $path,
+            ])->assertOk()->assertJsonPath('code', 40001);
+        }
 
         Http::assertNothingSent();
     }
@@ -153,6 +185,38 @@ class VhostSiteCrudTest extends VhostTestCase
             ->assertOk()
             ->assertJsonPath('code', 0)
             ->assertJsonPath('data.php_versions', []);
+    }
+
+    public function test_meta_reports_linux_panel_os(): void
+    {
+        $this->actingAdmin();
+        Http::fake([
+            '*/host/v1/ping' => Http::response(['ok' => true, 'data' => ['os' => 'linux']]),
+            '*/host/v1/php/versions' => Http::response(['ok' => true, 'data' => [
+                ['version' => '83', 'name' => 'php83', 'status' => true],
+            ]]),
+            '*/host/v1/sites-path' => Http::response(['ok' => true, 'data' => '/www/sites']),
+        ]);
+
+        $this->getJson(self::BASE . '/api/sites/meta')
+            ->assertOk()
+            ->assertJsonPath('code', 0)
+            ->assertJsonPath('data.os', 'linux')
+            ->assertJsonPath('data.sites_path', '/www/sites');
+    }
+
+    public function test_meta_infers_linux_os_from_sites_path_when_ping_fails(): void
+    {
+        $this->actingAdmin();
+        Http::fake([
+            '*/host/v1/ping' => Http::response(['ok' => false, 'message' => '未开启'], 403),
+            '*/host/v1/php/versions' => Http::response(['ok' => true, 'data' => []]),
+            '*/host/v1/sites-path' => Http::response(['ok' => true, 'data' => '/www/sites']),
+        ]);
+
+        $this->getJson(self::BASE . '/api/sites/meta')
+            ->assertOk()
+            ->assertJsonPath('data.os', 'linux');
     }
 
     public function test_meta_prefers_configured_site_root_over_panel_path(): void

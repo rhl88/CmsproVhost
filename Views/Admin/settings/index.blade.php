@@ -91,9 +91,9 @@
                                 </div>
                             </div>
                             <div class="layui-form-item">
-                                <label class="layui-form-label">网站路径<i class="layui-icon layui-icon-tips field-tips" data-tips="仅用于「站点管理」新增站点时自动填充站点目录：如填 E:\wwwroot，域名 xxx.com 生成 E:\wwwroot\xxx.com；留空则用面板返回的站点根目录"></i></label>
+                                <label class="layui-form-label">网站路径<i class="layui-icon layui-icon-tips field-tips" data-tips="仅用于「站点管理」新增站点时自动填充站点目录：Linux 填 /www 生成 /www/xxx.com，Windows 填 E:\wwwroot 生成 E:\wwwroot\xxx.com；留空则用面板返回的站点根目录"></i></label>
                                 <div class="layui-input-block">
-                                    <input type="text" name="site_root" class="layui-input" placeholder="如 E:\wwwroot" autocomplete="off" maxlength="255">
+                                    <input type="text" name="site_root" class="layui-input" placeholder="如 /www 或 E:\wwwroot" autocomplete="off" maxlength="255">
                                 </div>
                             </div>
                         </div>

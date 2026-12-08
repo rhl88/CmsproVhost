@@ -123,10 +123,10 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
         if (META) { cb(META); return; }
         $.get(API + '/meta', function (res) {
             META = (res && res.code === 0 && res.data) ? res.data
-                : { php_versions: [], sites_path: '', preferred_php: '' };
+                : { php_versions: [], sites_path: '', preferred_php: '', os: 'windows' };
             cb(META);
         }).fail(function () {
-            META = { php_versions: [], sites_path: '', preferred_php: '' };
+            META = { php_versions: [], sites_path: '', preferred_php: '', os: 'windows' };
             cb(META);
         });
     }
@@ -141,6 +141,12 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
 
     function buildForm(meta) {
         var php = meta.preferred_php || '';
+        // 面板系统决定站点目录写法：Windows 用盘符，Linux 用 / 开头
+        var isLinux = meta.os === 'linux';
+        var pathPlaceholder = isLinux ? '如 /www/example.com' : '如 D:/www/example.com';
+        var pathTips = isLinux
+            ? '以 / 开头的绝对路径，如 /www/example.com；填域名后自动拼接，可手动修改'
+            : '面板站点根目录下的绝对路径，需含盘符；填域名后自动拼接，可手动修改';
         var html = '<form class="layui-form" id="siteForm" lay-filter="siteForm">'
             + '<div class="site-form-body">';
 
@@ -150,9 +156,9 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
             + '</div></div>';
 
         html += '<div class="layui-form-item">'
-            + '<label class="layui-form-label">站点目录<i class="layui-icon layui-icon-tips field-tips" data-tips="面板站点根目录下的绝对路径，需含盘符；填域名后自动拼接，可手动修改"></i></label>'
+            + '<label class="layui-form-label">站点目录<i class="layui-icon layui-icon-tips field-tips" data-tips="' + pathTips + '"></i></label>'
             + '<div class="layui-input-block">'
-            + '<input type="text" id="f_path" name="path" class="layui-input" lay-verify="required" placeholder="如 D:/www/example.com" autocomplete="off" maxlength="255">'
+            + '<input type="text" id="f_path" name="path" class="layui-input" lay-verify="required" placeholder="' + pathPlaceholder + '" autocomplete="off" maxlength="255">'
             + '</div></div>';
 
         html += '<div class="layui-form-item">'

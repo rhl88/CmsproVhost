@@ -127,7 +127,7 @@ class SettingController extends BaseController
             if ($siteRoot !== ''
                 && ! preg_match('#^[A-Za-z]:[\\\\/]#', $siteRoot)
                 && ! str_starts_with($siteRoot, '/')) {
-                return response()->json(ApiResponse::error(40001, '网站路径需为绝对路径，如 E:\\wwwroot'));
+                return response()->json(ApiResponse::error(40001, '网站路径需为绝对路径：Linux 如 /www，Windows 如 E:\\wwwroot'));
             }
 
             $siteRoot = rtrim($siteRoot, "\\/");

@@ -58,12 +58,31 @@ class SiteController extends BaseController
             // 应用设置里的「网站路径」优先，留空时前端回落到面板站点根目录
             'site_root' => (string) ($config['site_root'] ?? ''),
             'preferred_php' => (string) (($config['preferred_php'] ?? '') ?: '83'),
+            // 面板系统：linux 时前端按 /www/example.com 提示目录格式
+            'os' => 'windows',
         ];
 
         try {
             $client = VhostConnectionService::client();
+            try {
+                $os = strtolower((string) ($client->ping()['os'] ?? ''));
+                if (in_array($os, ['windows', 'linux'], true)) {
+                    $data['os'] = $os;
+                }
+            } catch (Throwable) {
+                // ping 失败不影响其余信息，后面按站点根目录形态兜底推断
+            }
+
             $data['php_versions'] = $client->phpVersions();
             $data['sites_path'] = (string) ($client->sitesPath() ?? '');
+
+            // 面板未返回系统时，按站点根目录形态推断（/ 开头为 Linux，盘符开头为 Windows）
+            if ($data['os'] === 'windows') {
+                $sitesPath = $data['sites_path'];
+                if (str_starts_with($sitesPath, '/')) {
+                    $data['os'] = 'linux';
+                }
+            }
 
             return response()->json(ApiResponse::success($data));
         } catch (Throwable $e) {
@@ -92,10 +111,11 @@ class SiteController extends BaseController
         ]);
 
         $domain = trim((string) $data['domain']);
-        // 面板按 Windows 绝对路径处理，统一正斜杠并去掉尾部斜杠
-        $path = rtrim(str_replace('\\', '/', trim((string) $data['path'])), '/');
-        if (! preg_match('#^[A-Za-z]:/#', $path)) {
-            return response()->json(ApiResponse::error(40001, '站点目录需为含盘符的绝对路径，如 D:/www/example.com'));
+
+        // Windows 与 Linux 面板都支持：Windows 用 D:/www/example.com，Linux 用 /www/example.com
+        [$path, $pathError] = $this->normalizeSitePath((string) $data['path']);
+        if ($pathError !== null) {
+            return response()->json(ApiResponse::error(40001, $pathError));
         }
 
         $phpVersion = trim((string) ($data['php_version'] ?? ''));
@@ -419,6 +439,43 @@ class SiteController extends BaseController
         } catch (Throwable $e) {
             return response()->json(ApiResponse::error(50001, 'SSL 保存失败：' . $e->getMessage()));
         }
+    }
+
+    /**
+     * 规范化站点目录并校验：兼容 Windows（D:/www/example.com）与 Linux（/www/example.com）。
+     *
+     * @return array{0:string,1:?string} [规范化后的路径, 错误提示（无错误时为 null）]
+     */
+    private function normalizeSitePath(string $raw): array
+    {
+        $raw = trim($raw);
+        $absHint = '站点目录需为绝对路径：Windows 如 D:/www/example.com，Linux 如 /www/example.com';
+
+        if ($raw === '' || str_contains($raw, "\0")) {
+            return ['', $absHint];
+        }
+
+        if (preg_match('#^[A-Za-z]:[\\\\/]#', $raw)) {
+            // Windows 盘符路径：反斜杠统一成正斜杠，折叠重复斜杠并去掉尾部斜杠
+            $path = rtrim(preg_replace('#//+#', '/', str_replace('\\', '/', $raw)), '/');
+            if (! preg_match('#^[A-Za-z]:/[^/]#', $path)) {
+                return ['', '站点目录不能为盘符根目录'];
+            }
+        } elseif (str_starts_with($raw, '/')) {
+            // Linux 绝对路径：不做反斜杠替换（反斜杠在 Linux 是合法文件名字符）
+            $path = rtrim(preg_replace('#//+#', '/', $raw), '/');
+            if ($path === '') {
+                return ['', '站点目录不能为系统根目录'];
+            }
+        } else {
+            return ['', $absHint];
+        }
+
+        if (preg_match('#(^|/)\.\.?(/|$)#', $path)) {
+            return ['', '站点目录不允许包含 . 或 .. 路径片段'];
+        }
+
+        return [$path, null];
     }
 
     /** 从面板站点列表按 ID 取站点行 */
