@@ -51,6 +51,17 @@ CmsProPC 虚拟主机桥接应用：把 CmsProPC 控制面板的 `/host/v1/*` �
 
 站点数据实时读面板 `/host/v1/site/list`，本应用不缓存站点列表。落库的只有站点数据库凭据（`app_cmspro_vhost_site_databases`，密码加密），定位是「展示缓存 + 历史兼容」：面板 `api_version` ≥ 3 起密码可通过 `database/find` 与 `site/database` 回读，密码的权威来源在面板。老站点（本版之前创建）在管理页显示「暂无数据库信息」，点「创建数据库」先查面板 `site/database`（有库直接按面板回填凭据），没有再按同一规则补建（幂等）。
 
+## 服务管理（独立菜单）
+
+菜单顺序：站点管理 → 数据库管理 → 服务管理 → 应用设置。**连接地址不单独配置，固定复用「应用设置 → 连接设置」的面板地址与接口密钥**，与站点、数据库管理共用同一套连接。
+
+- 页面顶部展示：面板地址、连通状态、面板版本、接口版本（`api_version`）、操作系统、已装 PHP 版本。
+- 四个服务卡片：**Nginx / PHP / MySQL / Redis**，各自显示运行状态（运行中 / 已停止 / 未知）与适用说明，操作按钮为启动、停止、重启；停止与重启都会二次确认。
+- 状态来源：`GET /host/v1/service/status?name=…`；动作来源：`POST /host/v1/service/admin`（`{name,type}`）。
+- 面板不可达时页面不报错：只显示「面板不可达」提示并保留上次读取到的空状态，便于先排查连接配置。
+- **平台差异**：Windows 面板中 Nginx 与 PHP 同属 `web` 守护组，操作 PHP 会连带重启 Nginx；Linux 面板以 systemd 托管整套环境（非常驻服务模式）时不支持单独启停单个服务，面板会返回对应提示。
+- **权限**：查看需 `cmspro.vhost.service.view`，启停需 `cmspro.vhost.service.operate`。
+
 ## 配置项（应用设置 → 连接设置）
 
 | 项 | 说明 |

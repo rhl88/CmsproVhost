@@ -10,6 +10,7 @@
  */
 
 use App\Apps\CmsproVhost\Controllers\Admin\DatabaseController;
+use App\Apps\CmsproVhost\Controllers\Admin\ServiceController;
 use App\Apps\CmsproVhost\Controllers\Admin\SettingController;
 use App\Apps\CmsproVhost\Controllers\Admin\SiteController;
 use Illuminate\Support\Facades\Route;
@@ -51,6 +52,14 @@ Route::get('/api/redis', [DatabaseController::class, 'redisStatus'])->name('redi
 Route::post('/api/redis/{action}', [DatabaseController::class, 'redisAction'])
     ->whereIn('action', ['start', 'stop', 'restart'])
     ->name('redis.action');
+
+// 服务管理（独立菜单入口：Nginx / PHP / MySQL / Redis，连接地址取面板地址）
+Route::get('/services', [ServiceController::class, 'index'])->name('services.index');
+Route::get('/api/services', [ServiceController::class, 'status'])->name('services.status');
+Route::post('/api/services/{service}/{action}', [ServiceController::class, 'action'])
+    ->whereIn('service', ['nginx', 'php', 'mysql', 'redis'])
+    ->whereIn('action', ['start', 'stop', 'restart'])
+    ->name('services.action');
 
 // 应用设置（独立菜单入口）
 Route::get('/settings', [SettingController::class, 'index'])->name('settings.index');
