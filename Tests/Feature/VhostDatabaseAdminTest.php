@@ -82,7 +82,9 @@ class VhostDatabaseAdminTest extends VhostTestCase
         $this->get(self::BASE . '/databases')
             ->assertOk()
             ->assertSee('MySQL')
-            ->assertSee('Redis');
+            ->assertSee('Redis')
+            ->assertSee('服务信息')
+            ->assertSee('键空间');
     }
 
     public function test_list_merges_site_name(): void

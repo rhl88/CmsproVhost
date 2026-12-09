@@ -68,6 +68,8 @@
         .redis-sub .hd { font-size: 13px; font-weight: 600; color: var(--db-text); margin-bottom: 10px; }
         .redis-keyspace { padding: 0 18px 18px; }
         .redis-empty { padding: 18px; }
+        .redis-subtabs .layui-tab-title li { font-size: 13px; padding: 0 14px; min-width: auto; }
+        .redis-subtabs .layui-tab-title { border-bottom-color: var(--db-line); }
 
         @media (max-width: 992px) { .redis-stats { grid-template-columns: repeat(2, 1fr); } }
         @media (max-width: 576px) { .redis-stats { grid-template-columns: 1fr; } }
@@ -125,11 +127,27 @@
                         </div>
                     </div>
 
-                    <div id="redisStats" class="redis-stats" style="display:none;"></div>
-                    <div id="redisSubStats" class="redis-sub" style="display:none;"></div>
-                    <div id="redisKeyspaceWrap" class="redis-keyspace" style="display:none;">
-                        <div class="hd" style="font-size:13px;font-weight:600;color:#1f2329;margin:16px 0 10px;">键空间</div>
-                        <table id="redisDbTable" lay-filter="redisDbTable"></table>
+                    <div id="redisInfoArea" style="display:none;">
+                        <div class="layui-tab layui-tab-brief redis-subtabs" lay-filter="redisSubTabs" style="margin:4px 18px 0;">
+                            <ul class="layui-tab-title">
+                                <li class="layui-this" lay-id="overview">服务信息</li>
+                                <li lay-id="keyspace">键空间</li>
+                            </ul>
+                            <div class="layui-tab-content" style="padding:16px 0 0;">
+                                <div class="layui-tab-item layui-show">
+                                    <div id="redisStats" class="redis-stats" style="padding:0;"></div>
+                                    <div id="redisSubStats" class="redis-sub" style="padding:12px 0 0;"></div>
+                                </div>
+                                <div class="layui-tab-item">
+                                    <div id="redisKeyspaceWrap" class="redis-keyspace" style="padding:0 0 18px;">
+                                        <table id="redisDbTable" lay-filter="redisDbTable"></table>
+                                    </div>
+                                    <div id="redisKeyspaceEmpty" class="db-pane-tips" style="padding:0;display:none;">
+                                        <i class="fa fa-info-circle"></i> 面板未返回键空间数据（未设置 database 或有权限限制）。
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
                     </div>
                     <div id="redisEmpty" class="redis-empty">
                         <div class="notice-box" style="margin:0 0 14px;">
@@ -160,6 +178,8 @@ layui.use(['table', 'form', 'layer', 'jquery', 'element'], function () {
     var busy = false;
     var sitesLoaded = false;
     var sites = [];
+    var redisSubActive = 'overview';
+    var redisRows = [];
 
     $.ajaxSetup({
         headers: { 'X-CSRF-TOKEN': '{{ csrf_token() }}' },
@@ -688,16 +708,17 @@ layui.use(['table', 'form', 'layer', 'jquery', 'element'], function () {
         $.get(REDIS + '/info', function (res) {
             var data = (res && res.code === 0) ? (res.data || {}) : {};
             if (!data.available || !data.info) {
-                $('#redisStats, #redisSubStats, #redisKeyspaceWrap').hide();
+                $('#redisInfoArea').hide();
                 $('#redisEmpty').show();
                 $('#redisPortText').text('端口 —');
                 return;
             }
             $('#redisEmpty').hide();
+            $('#redisInfoArea').show();
             renderRedisInfo(data.info);
             if (showMsg && !showMsg.silent) { layer.msg('Redis 信息已刷新', { icon: 1, time: 1200 }); }
         }).fail(function () {
-            $('#redisStats, #redisSubStats, #redisKeyspaceWrap').hide();
+            $('#redisInfoArea').hide();
             $('#redisEmpty').show();
         });
     }
@@ -756,29 +777,42 @@ layui.use(['table', 'form', 'layer', 'jquery', 'element'], function () {
         );
 
         var rows = info.databases || info.keyspace || [];
-        if (Array.isArray(rows) && rows.length) {
-            $('#redisKeyspaceWrap').show();
-            table.render({
-                elem: '#redisDbTable',
-                data: $.map(rows, function (r) {
-                    return {
-                        db: (r.db !== undefined) ? ('db' + r.db) : (r.name || '—'),
-                        keys: r.keys !== undefined ? r.keys : (r.count || 0),
-                        expires: r.expires !== undefined ? r.expires : (r.ttl || 0)
-                    };
-                }),
-                page: false,
-                limit: 100,
-                cols: [[
-                    { field: 'db', title: '数据库', width: 200, templet: function (d) { return '<span style="font-family:Consolas,Monaco,monospace;">' + esc(d.db) + '</span>'; } },
-                    { field: 'keys', title: '键数量', width: 200 },
-                    { field: 'expires', title: '含过期时间的键' }
-                ]]
-            });
-        } else {
-            $('#redisKeyspaceWrap').hide();
-        }
+        redisRows = Array.isArray(rows) ? rows : [];
+        if (redisSubActive === 'keyspace') { renderKeyspace(); }
     }
+
+    /** 键空间表格按需渲染：所在 tab 隐藏时容器宽度为 0，等切过来再渲染 */
+    function renderKeyspace() {
+        if (!redisRows.length) {
+            $('#redisDbTable').hide();
+            $('#redisKeyspaceEmpty').show();
+            return;
+        }
+        $('#redisDbTable').show();
+        $('#redisKeyspaceEmpty').hide();
+        table.render({
+            elem: '#redisDbTable',
+            data: $.map(redisRows, function (r) {
+                return {
+                    db: (r.db !== undefined) ? ('db' + r.db) : (r.name || '—'),
+                    keys: r.keys !== undefined ? r.keys : (r.count || 0),
+                    expires: r.expires !== undefined ? r.expires : (r.ttl || 0)
+                };
+            }),
+            page: false,
+            limit: 100,
+            cols: [[
+                { field: 'db', title: '数据库', width: 200, templet: function (d) { return '<span style="font-family:Consolas,Monaco,monospace;">' + esc(d.db) + '</span>'; } },
+                { field: 'keys', title: '键数量', width: 200 },
+                { field: 'expires', title: '含过期时间的键' }
+            ]]
+        });
+    }
+
+    element.on('tab(redisSubTabs)', function () {
+        redisSubActive = $(this).attr('lay-id') || 'overview';
+        if (redisSubActive === 'keyspace') { renderKeyspace(); }
+    });
 
     element.on('tab(dbTabs)', function () {
         if ($(this).attr('lay-id') === 'redis') { loadRedis({ silent: true }); }
