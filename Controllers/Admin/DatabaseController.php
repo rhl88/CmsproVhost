@@ -7,6 +7,7 @@ use App\Apps\CmsproVhost\Services\VhostConnectionService;
 use App\Http\Responses\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Throwable;
 
 /**
@@ -171,9 +172,181 @@ class DatabaseController extends BaseController
         }
     }
 
-    /** Redis 运行状态（面板不可达时 running 为 null，前端显示「未知」） */
-    public function redisStatus(): JsonResponse
+    /**
+     * 新建数据库：库名留空时自动生成 vhost_xxxxxx，账号默认同库名，密码留空时随机 16 位。
+     *
+     * 可选 siteid 建立「站点 → 数据库」关联，面板会校验站点是否存在。
+     */
+    public function store(Request $request): JsonResponse
     {
+        if (! $this->hasPermission('database.operate')) {
+            return $this->forbidden('管理数据库');
+        }
+
+        $validated = $request->validate([
+            'name' => ['nullable', 'string', 'max:64', 'regex:/^[A-Za-z0-9_]*$/'],
+            'user' => ['nullable', 'string', 'max:64', 'regex:/^[A-Za-z0-9_]*$/'],
+            'password' => 'nullable|string|min:8|max:64',
+            'siteid' => 'nullable|integer|min:0',
+            'ps' => 'nullable|string|max:120',
+        ], [
+            'name.regex' => '库名只能包含字母、数字与下划线',
+            'user.regex' => '账号只能包含字母、数字与下划线',
+            'password.min' => '密码至少 8 位',
+            'password.max' => '密码最多 64 位',
+        ]);
+
+        $name = trim((string) ($validated['name'] ?? ''));
+        if ($name === '') {
+            $name = 'vhost_' . strtolower(Str::random(6));
+        }
+        $user = trim((string) ($validated['user'] ?? ''));
+        if ($user === '') {
+            $user = $name;
+        }
+        $password = trim((string) ($validated['password'] ?? ''));
+        if ($password === '') {
+            $password = Str::random(16);
+        }
+        $siteId = max(0, (int) ($validated['siteid'] ?? 0));
+        $ps = trim((string) ($validated['ps'] ?? ''));
+
+        try {
+            $client = VhostConnectionService::client();
+
+            // 库名已被占用时换一个随机名再试，避免直接失败
+            for ($i = 0; $i < 3; $i++) {
+                try {
+                    if ($client->findDatabase($name) === null) {
+                        break;
+                    }
+                } catch (Throwable) {
+                    break;
+                }
+                $name = 'vhost_' . strtolower(Str::random(6));
+            }
+
+            $row = $client->createDatabase($name, $user, $password, $siteId, $ps);
+            if ($row === []) {
+                $row = ['name' => $name, 'username' => $user, 'password' => $password, 'siteid' => $siteId, 'ps' => $ps];
+            }
+        } catch (VhostApiException $e) {
+            return response()->json(ApiResponse::error(50001, '创建数据库失败：' . $e->getMessage()));
+        } catch (Throwable $e) {
+            return response()->json(ApiResponse::error(50001, '创建数据库失败：' . $e->getMessage()));
+        }
+
+        return response()->json(ApiResponse::success(['database' => $row], '数据库已创建'));
+    }
+
+    /**
+     * MySQL root 账号信息。
+     *
+     * 面板 host API 未开放该能力时返回 available=false，前端给出说明而不是报错。
+     */
+    public function rootAccount(): JsonResponse
+    {
+        if (! $this->hasPermission('database.view')) {
+            return $this->forbidden('查看数据库');
+        }
+
+        try {
+            $row = VhostConnectionService::client()->databaseRoot();
+        } catch (VhostApiException $e) {
+            return response()->json(ApiResponse::success([
+                'available' => false,
+                'message' => $e->getMessage(),
+            ], '面板暂未开放 root 账号接口'));
+        } catch (Throwable $e) {
+            return response()->json(ApiResponse::success([
+                'available' => false,
+                'message' => $e->getMessage(),
+            ], '面板暂未开放 root 账号接口'));
+        }
+
+        if ($row === []) {
+            return response()->json(ApiResponse::success([
+                'available' => false,
+                'message' => '面板未返回 root 账号信息',
+            ]));
+        }
+
+        return response()->json(ApiResponse::success([
+            'available' => true,
+            'account' => $row,
+        ]));
+    }
+
+    /** 重设 MySQL root 密码（面板同步 .env 与自身配置，新密码只回一次） */
+    public function resetRootPassword(Request $request): JsonResponse
+    {
+        if (! $this->hasPermission('database.operate')) {
+            return $this->forbidden('管理数据库');
+        }
+
+        $validated = $request->validate([
+            'mode' => 'nullable|in:generate,manual',
+            'password' => 'nullable|string|min:8|max:64',
+            'sync_env' => 'nullable|boolean',
+        ], [
+            'password.min' => '密码至少 8 位',
+            'password.max' => '密码最多 64 位',
+        ]);
+
+        $mode = (string) ($validated['mode'] ?? 'generate');
+        $password = trim((string) ($validated['password'] ?? ''));
+        if ($mode === 'manual' && $password === '') {
+            return response()->json(ApiResponse::error(40001, '请填写新密码'));
+        }
+        if ($password === '') {
+            $password = Str::random(16);
+        }
+        $syncEnv = (bool) ($validated['sync_env'] ?? true);
+
+        try {
+            $envelope = VhostConnectionService::client()->resetDatabaseRootPassword($password, $syncEnv);
+        } catch (VhostApiException $e) {
+            return response()->json(ApiResponse::error(50001, '重设 root 密码失败：' . $e->getMessage()));
+        } catch (Throwable $e) {
+            return response()->json(ApiResponse::error(50001, '重设 root 密码失败：' . $e->getMessage()));
+        }
+
+        return response()->json(ApiResponse::success([
+            'password' => $password,
+            'env_synced' => (bool) ($envelope['env_synced'] ?? false),
+            'warning' => (string) ($envelope['warning'] ?? ''),
+        ], 'root 密码已重设'));
+    }
+
+    /** Redis 运行时信息（版本/内存/连接/键空间）；面板未开放时 available=false */
+    public function redisInfo(): JsonResponse
+    {
+        if (! $this->hasPermission('database.view')) {
+            return $this->forbidden('查看数据库');
+        }
+
+        try {
+            $info = VhostConnectionService::client()->redisInfo();
+        } catch (VhostApiException $e) {
+            return response()->json(ApiResponse::success([
+                'available' => false,
+                'message' => $e->getMessage(),
+            ], '面板暂未开放 Redis 信息接口'));
+        } catch (Throwable $e) {
+            return response()->json(ApiResponse::success([
+                'available' => false,
+                'message' => $e->getMessage(),
+            ], '面板暂未开放 Redis 信息接口'));
+        }
+
+        return response()->json(ApiResponse::success([
+            'available' => $info !== [],
+            'info' => $info,
+        ]));
+    }
+
+    /** Redis 运行状态（面板不可达时 running 为 null，前端显示「未知」） */
+    public function redisStatus(): JsonResponse    {
         if (! $this->hasPermission('database.view')) {
             return $this->forbidden('查看数据库');
         }

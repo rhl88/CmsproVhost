@@ -586,6 +586,66 @@ class VhostApiClient
         $this->request('/host/v1/database/backup', ['id' => $recordId], true);
     }
 
+    /**
+     * 新建数据库（面板 database/add，siteid 指向站点时同时建立关联）。
+     *
+     * @return array<string,mixed> 面板回读的数据库记录（含明文密码）
+     */
+    public function createDatabase(
+        string $name,
+        string $user,
+        string $password,
+        int $siteId = 0,
+        string $ps = '',
+        string $charset = 'utf8mb4'
+    ): array {
+        $row = $this->request('/host/v1/database/add', [
+            'name' => $name,
+            'user' => $user,
+            'password' => $password,
+            'siteid' => $siteId,
+            'sid' => $siteId,
+            'pid' => 0,
+            'ps' => $ps,
+            'charset' => $charset,
+        ], true);
+
+        return is_array($row) ? $row : [];
+    }
+
+    /**
+     * 读取 MySQL root 账号信息（账号 / 主机 / 端口 / 明文密码）。
+     *
+     * 依赖面板 host API 的 database/root 能力（api_version >= 4）。
+     */
+    public function databaseRoot(): array
+    {
+        $row = $this->request('/host/v1/database/root');
+
+        return is_array($row) ? $row : [];
+    }
+
+    /**
+     * 重设 MySQL root 密码；面板负责同步站点 .env 与自身配置。
+     *
+     * @return array<string,mixed> 整包响应（含顶层 password_changed / env_synced / warning）
+     */
+    public function resetDatabaseRootPassword(string $password, bool $syncEnv = true): array
+    {
+        return $this->requestEnvelope('/host/v1/database/root', [
+            'password' => $password,
+            'sync_env' => $syncEnv,
+        ], true);
+    }
+
+    /** Redis 运行时信息（面板 redis/info；未开放时抛异常由控制器降级） */
+    public function redisInfo(): array
+    {
+        $row = $this->request('/host/v1/redis/info');
+
+        return is_array($row) ? $row : [];
+    }
+
     // ══ 文件 ══════════════════════════════════════════════════════════
 
     public function createDir(string $path): void

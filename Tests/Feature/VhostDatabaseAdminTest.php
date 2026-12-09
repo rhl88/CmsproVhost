@@ -142,6 +142,108 @@ class VhostDatabaseAdminTest extends VhostTestCase
         Http::assertSent(fn (Request $request) => str_contains($request->url(), '/host/v1/database/delete'));
     }
 
+    public function test_create_database_generates_name_and_password(): void
+    {
+        $this->actingAdmin();
+        Http::fake(function (Request $request) {
+            if (str_contains($request->url(), '/host/v1/database/add')) {
+                return Http::response(['ok' => true, 'data' => [
+                    'id' => 7, 'name' => $request['name'], 'username' => $request['user'],
+                    'password' => $request['password'], 'host' => '127.0.0.1', 'port' => 3306,
+                    'charset' => 'utf8mb4', 'siteid' => (int) $request['siteid'],
+                ]]);
+            }
+
+            return Http::response(['ok' => true, 'data' => null]);
+        });
+
+        $res = $this->postJson(self::BASE . '/api/databases', ['ps' => '财务系统'])
+            ->assertOk()
+            ->assertJsonPath('code', 0);
+
+        $db = $res->json('data.database');
+        $this->assertMatchesRegularExpression('/^vhost_[a-z0-9]{6}$/', $db['name']);
+        $this->assertSame($db['name'], $db['username']);
+        $this->assertSame(16, strlen($db['password']));
+
+        Http::assertSent(fn (Request $request) => str_contains($request->url(), '/host/v1/database/add')
+            && $request['ps'] === '财务系统'
+            && $request['siteid'] === 0);
+    }
+
+    public function test_root_account_reports_unavailable_when_panel_lacks_endpoint(): void
+    {
+        $this->actingAdmin();
+        Http::fake(fn () => Http::response(['ok' => false, 'message' => '未知接口：/host/v1/database/root']));
+
+        $this->getJson(self::BASE . '/api/database-root')
+            ->assertOk()
+            ->assertJsonPath('code', 0)
+            ->assertJsonPath('data.available', false);
+    }
+
+    public function test_root_account_and_password_reset_when_panel_supports_it(): void
+    {
+        $this->actingAdmin();
+        Http::fake(function (Request $request) {
+            if (str_contains($request->url(), '/host/v1/database/root')) {
+                if ($request->method() === 'POST') {
+                    return Http::response([
+                        'ok' => true,
+                        'data' => ['user' => 'root', 'host' => '127.0.0.1', 'port' => 3306, 'password' => $request['password']],
+                        'password_changed' => true,
+                        'env_synced' => (bool) $request['sync_env'],
+                    ]);
+                }
+
+                return Http::response(['ok' => true, 'data' => [
+                    'user' => 'root', 'host' => 'localhost', 'port' => 3306, 'password' => 'RootPass12345678',
+                ]]);
+            }
+
+            return Http::response(['ok' => true, 'data' => null]);
+        });
+
+        $this->getJson(self::BASE . '/api/database-root')
+            ->assertOk()
+            ->assertJsonPath('data.available', true)
+            ->assertJsonPath('data.account.user', 'root')
+            ->assertJsonPath('data.account.password', 'RootPass12345678');
+
+        $this->postJson(self::BASE . '/api/database-root/password', ['mode' => 'manual', 'password' => 'NewRoot2468', 'sync_env' => 1])
+            ->assertOk()
+            ->assertJsonPath('code', 0)
+            ->assertJsonPath('data.password', 'NewRoot2468')
+            ->assertJsonPath('data.env_synced', true);
+    }
+
+    public function test_redis_info_degrades_when_panel_lacks_endpoint(): void
+    {
+        $this->actingAdmin();
+        Http::fake(fn () => Http::response(['ok' => false, 'message' => '未知接口：/host/v1/redis/info']));
+
+        $this->getJson(self::BASE . '/api/redis/info')
+            ->assertOk()
+            ->assertJsonPath('data.available', false);
+    }
+
+    public function test_redis_info_returns_when_panel_supports_it(): void
+    {
+        $this->actingAdmin();
+        Http::fake(fn () => Http::response(['ok' => true, 'data' => [
+            'version' => '7.2.4', 'port' => 6379, 'uptime_human' => '3 天 4 小时',
+            'clients' => 12, 'memory' => '18.6M', 'maxmemory_human' => '512M',
+            'keys' => 2048, 'hit_rate' => '97.3%', 'ops' => 512, 'persistence' => 'RDB 正常',
+            'databases' => [['db' => 0, 'keys' => 2048, 'expires' => 120]],
+        ]]));
+
+        $this->getJson(self::BASE . '/api/redis/info')
+            ->assertOk()
+            ->assertJsonPath('data.available', true)
+            ->assertJsonPath('data.info.version', '7.2.4')
+            ->assertJsonPath('data.info.databases.0.keys', 2048);
+    }
+
     public function test_redis_status_and_unsupported_action(): void
     {
         $this->actingAdmin();

@@ -44,10 +44,16 @@ Route::post('/api/sites/{id}/delete', [SiteController::class, 'destroy'])->where
 // 数据库管理（独立菜单入口：MySQL / Redis 两个 tab）
 Route::get('/databases', [DatabaseController::class, 'index'])->name('databases.index');
 Route::get('/api/databases', [DatabaseController::class, 'list'])->name('databases.list');
+// 新建数据库（库名/账号/密码留空时自动生成，可选关联站点）
+Route::post('/api/databases', [DatabaseController::class, 'store'])->name('databases.store');
 Route::post('/api/databases/{id}/password', [DatabaseController::class, 'resetPassword'])->whereNumber('id')->name('databases.password');
 Route::post('/api/databases/{id}/backup', [DatabaseController::class, 'backup'])->whereNumber('id')->name('databases.backup');
 Route::post('/api/databases/{id}/delete', [DatabaseController::class, 'destroy'])->whereNumber('id')->name('databases.delete');
-// Redis：状态 + 启停（密码与端口仍以面板控制台为准）
+// MySQL root 账号：查看与重设密码（面板 host API 未开放时降级为提示）
+Route::get('/api/database-root', [DatabaseController::class, 'rootAccount'])->name('databases.root');
+Route::post('/api/database-root/password', [DatabaseController::class, 'resetRootPassword'])->name('databases.root.password');
+// Redis：信息 + 状态 + 启停（密码与端口仍以面板控制台为准）
+Route::get('/api/redis/info', [DatabaseController::class, 'redisInfo'])->name('redis.info');
 Route::get('/api/redis', [DatabaseController::class, 'redisStatus'])->name('redis.status');
 Route::post('/api/redis/{action}', [DatabaseController::class, 'redisAction'])
     ->whereIn('action', ['start', 'stop', 'restart'])
