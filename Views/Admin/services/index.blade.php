@@ -78,6 +78,8 @@
         .svc-meta-bar .dot { width: 6px; height: 6px; border-radius: 50%; background: #c9cdd4; }
         .svc-meta-bar .dot.ok { background: #00b42a; }
         .svc-meta-bar .dot.bad { background: #f53f3f; }
+        /* 无新版时隐藏「更新到 vX」按钮；layui 只有 .layui-hide，这里补一个本地 hidden */
+        .hidden { display: none !important; }
 
         /* ── 离线提示 ── */
         .svc-alert {
@@ -149,6 +151,26 @@
         .svc-actions .btn-stop { background: #fff; border: 1px solid #ffe0dd; color: #f53f3f; }
         .svc-actions .btn-stop:hover { background: #fff1f0; border-color: #ffbdb5; color: #f53f3f; }
         .svc-actions .layui-btn-disabled { opacity: .45; cursor: not-allowed; pointer-events: none; }
+        .svc-actions .btn-update { background: #ff7d00; border: 1px solid #ff7d00; color: #fff; }
+        .svc-actions .btn-update:hover:not(.layui-btn-disabled) { background: #e06f00; border-color: #e06f00; color: #fff; }
+        .svc-ver { display: inline-flex; align-items: center; gap: 6px; margin-right: 8px; }
+        .svc-ver .cur { color: var(--svc-sub); }
+        .svc-ver .can { color: #ff7d00; font-weight: 600; }
+        .svc-meta-bar .btn-mini { height: 24px; line-height: 22px; padding: 0 10px; font-size: 12px; border-radius: 4px; }
+        .svc-meta-bar .btn-mini.upd { background: #ff7d00; border-color: #ff7d00; color: #fff; }
+
+        /* ── 版本更新弹层（layer type 1） ── */
+        .upd-ver { display: flex; align-items: center; gap: 10px; margin: 4px 0 14px; }
+        .upd-ver .box { flex: 1; min-width: 0; padding: 9px 12px; border: 1px solid #e5e6eb; border-radius: 6px; background: #f7f8fa; font-size: 12px; color: var(--svc-sub); }
+        .upd-ver .box b { display: block; font-size: 15px; color: var(--svc-text); margin-top: 3px; font-weight: 600; }
+        .upd-ver .box.next { background: #fff7e8; border-color: #ffd591; }
+        .upd-ver .box.next b { color: #d25f00; }
+        .upd-ver .arrow { color: #ff7d00; font-size: 16px; flex-shrink: 0; }
+        .upd-row { font-size: 13px; color: var(--svc-sub); margin-bottom: 10px; }
+        .upd-row b { color: var(--svc-text); font-weight: 500; }
+        .upd-chg-h { font-size: 12px; color: #4e5969; margin-bottom: 6px; }
+        .upd-chg { max-height: 24vh; overflow: auto; background: #f7f8fa; border: 1px solid #e5e6eb; border-radius: 6px; padding: 10px 12px; font-family: Consolas, Monaco, monospace; font-size: 12px; line-height: 1.7; white-space: pre-wrap; word-break: break-word; color: #4e5969; }
+        .upd-tip { margin-top: 12px; font-size: 12px; color: var(--svc-sub); line-height: 1.8; }
 
         /* ── 底部提示 ── */
         .svc-notes {
@@ -189,13 +211,14 @@
                 <div class="chip"><b id="statOff">—</b><span>已停止</span></div>
                 <div class="chip"><b id="statUnknown">—</b><span>未知</span></div>
             </div>
+            <button type="button" class="layui-btn layui-btn-ghost" id="btnCheckUpdates"><i class="fa fa-arrow-circle-up"></i> 检查更新</button>
             <button type="button" class="layui-btn layui-btn-ghost" id="btnRefresh"><i class="fa fa-refresh"></i> 刷新状态</button>
         </div>
     </div>
 
     <div class="svc-meta-bar">
         <div class="item"><span class="dot" id="connDot"></span>面板<b id="connText">读取中…</b></div>
-        <div class="item">面板版本<b id="panelVersion">—</b></div>
+        <div class="item">面板版本<b id="panelVersion">—</b><button type="button" class="layui-btn layui-btn-sm btn-mini upd hidden" id="btnPanelUpgrade">更新</button></div>
         <div class="item">接口版本<b id="apiVersion">—</b></div>
         <div class="item">系统<b id="panelOs">—</b></div>
         <div class="item">PHP 版本<b id="phpVersions">—</b></div>
@@ -217,6 +240,9 @@ layui.use(['layer', 'jquery'], function () {
     var busy = false;
     var services = [];
     var offline = false;
+    // 版本更新：面板检查结果 + 各环境组件的检查结果（key → 结果）
+    var updates = { panel: null, components: {} };
+    var updating = false;
 
     var LOOK = {
         nginx: { icon: 'fa-server', accent: '#16baaa', accent2: '#3ecfc1', code: 'nginx' },
@@ -268,9 +294,25 @@ layui.use(['layer', 'jquery'], function () {
         return '<div class="kv">' + esc(s.metaText || '版本与端口请到面板控制台查看') + '</div>';
     }
 
+    // 组件版本：当前由面板本机探测，可更新版本来自版本服务「面板维护」
+    function verBlock(s) {
+        var it = updates.components[s.key];
+        if (!it) { return ''; }
+        var cur = it.current ? ('v' + it.current) : '未探测';
+        var html = '<span class="svc-ver"><span class="cur">当前 ' + esc(cur) + '</span>';
+        if (it.hasUpdate && it.latest) {
+            html += '<span class="can">→ 可更新 v' + esc(it.latest) + '</span>';
+        }
+        return html + '</span>';
+    }
+
     function actions(s) {
         var dis = offline ? ' layui-btn-disabled' : '';
         var html = '';
+        var it = updates.components[s.key];
+        if (it && it.hasUpdate && it.latest) {
+            html += '<button type="button" class="layui-btn layui-btn-sm btn-update' + dis + '" data-update-key="' + esc(s.key) + '" data-permission="cmspro.vhost.service.operate"><i class="fa fa-arrow-circle-up"></i>更新到 v' + esc(it.latest) + '</button>';
+        }
         if (s.running === true) {
             html += '<button type="button" class="layui-btn layui-btn-sm' + dis + '" data-svc="' + esc(s.key) + '" data-action="restart" data-permission="cmspro.vhost.service.operate"><i class="fa fa-refresh"></i>重启</button>';
             html += '<button type="button" class="layui-btn layui-btn-sm btn-stop' + dis + '" data-svc="' + esc(s.key) + '" data-action="stop" data-permission="cmspro.vhost.service.operate"><i class="fa fa-stop"></i>停止</button>';
@@ -296,7 +338,7 @@ layui.use(['layer', 'jquery'], function () {
                 + '</div>'
                 + '<div class="svc-name">' + esc(s.label) + '<span class="code">' + esc(look.code) + '</span></div>'
                 + '<div class="svc-desc">' + esc(s.desc) + '</div>'
-                + '<div class="svc-info">' + metaBlock(s) + '</div>'
+                + '<div class="svc-info">' + verBlock(s) + metaBlock(s) + '</div>'
                 + '<div class="svc-actions">' + actions(s) + '</div>'
                 + '</div></div>';
         });
@@ -308,6 +350,7 @@ layui.use(['layer', 'jquery'], function () {
 
         bindActions();
         hidePermButtons();
+        renderPanelUpdate();
     }
 
     function bindActions() {
@@ -402,8 +445,134 @@ layui.use(['layer', 'jquery'], function () {
         loadStatus(true);
     });
 
+    // ── 版本更新 ──────────────────────────────────────────────────
+    function renderPanelUpdate() {
+        var btn = $('#btnPanelUpgrade');
+        var p = updates.panel;
+        if (p && p.hasUpdate && p.latest) {
+            btn.removeClass('hidden').text('更新到 v' + p.latest);
+        } else {
+            btn.addClass('hidden');
+        }
+    }
+
+    function labelOf(key) {
+        var name = key;
+        $.each(services, function (_, s) { if (s.key === key) { name = s.label; } });
+        return name;
+    }
+
+    function loadUpdates(showMsg) {
+        $.get(API + '/updates', function (res) {
+            var data = (res && res.code === 0 && res.data) ? res.data : null;
+            if (!data) { return; }
+            updates.panel = data.panel || null;
+            updates.components = {};
+            $.each(data.components || [], function (_, it) {
+                if (it && it.key) { updates.components[it.key] = it; }
+            });
+            renderGrid();
+            if (showMsg) {
+                var n = 0;
+                if (updates.panel && updates.panel.hasUpdate) { n++; }
+                $.each(updates.components, function (_, it) { if (it.hasUpdate) { n++; } });
+                var text = n ? ('发现 ' + n + ' 个可更新项') : '面板与环境组件都是最新版本';
+                // 面板侧没拿到版本服务（离线、接口版本过低、服务里没发布包）时把原因带出来
+                if (data.message) { text += '（' + data.message + '）'; }
+                layer.msg(text, { icon: n ? 0 : 1, time: 3000 });
+            }
+        }).fail(function () {
+            if (showMsg) { layer.msg('检查更新失败，请确认面板在线', { icon: 2, time: 3000 }); }
+        });
+    }
+
+    function buildUpdateHtml(kind, info) {
+        var size = info.fileSize ? ((info.fileSize / 1048576).toFixed(1) + ' MB') : '未知大小';
+        var pkg = (info.fileName ? esc(info.fileName) + ' · ' : '') + size;
+        var chg = (info.changelog || '').trim();
+        var tip = kind === 'panel'
+            ? '升级会下载新面板程序、替换二进制并重启本机面板服务，期间本页「面板连接」会短暂异常，完成后自动恢复；站点、数据库与运行时配置都不受影响。'
+            : '升级会下载组件包、停止该服务、替换 runtime 目录后重新启动；站点数据与配置不受影响，旧目录备份为 runtime 下的 .bak-时间戳。更新期间相关站点会短暂不可用。';
+
+        var html = '<div style="padding:16px 18px 4px;">'
+            + '<div class="upd-ver">'
+            + '<div class="box">当前版本<b>v' + esc(info.current || '未探测') + '</b></div>'
+            + '<div class="arrow">→</div>'
+            + '<div class="box next">更新到<b>v' + esc(info.latest || '—') + '</b></div>'
+            + '</div>'
+            + '<div class="upd-row">安装包<b>' + pkg + '</b></div>';
+        if (chg) {
+            html += '<div class="upd-chg-h">更新内容</div><pre class="upd-chg">' + esc(chg) + '</pre>';
+        }
+        html += '<div class="upd-tip">' + tip + '</div></div>';
+        return html;
+    }
+
+    function openUpdateDialog(kind, key) {
+        if (busy || updating) { return; }
+        var info = kind === 'panel' ? updates.panel : updates.components[key];
+        if (!info || !info.latest) {
+            layer.msg('请先点右上角「检查更新」获取可用版本', { icon: 0, time: 2000 });
+            return;
+        }
+        var label = kind === 'panel' ? '面板' : labelOf(key);
+        layer.open({
+            type: 1, title: label + ' 版本更新', shadeClose: false, shade: 0.3,
+            area: ['560px', 'auto'],
+            content: buildUpdateHtml(kind, info),
+            btn: ['立即更新', '稍后再说'],
+            yes: function (index) {
+                layer.close(index);
+                doUpdate(kind, key, label);
+            }
+        });
+    }
+
+    function doUpdate(kind, key, label) {
+        if (updating) { return; }
+        updating = true;
+        var loading = layer.load(1, { shade: [0.3, '#000'] });
+        var url = kind === 'panel' ? (API + '/panel/upgrade') : (API + '/' + key + '/upgrade');
+
+        $.post(url, {}, function (res) {
+            if (res && res.code === 0) {
+                layer.msg((res.message || (label + ' 已开始更新')), { icon: 1, time: 2600 });
+                if (kind === 'panel') {
+                    // 面板会先停服务再覆盖程序，给它半分钟再拉状态与版本
+                    setTimeout(function () { loadStatus(false); loadUpdates(false); }, 30000);
+                    return;
+                }
+                setTimeout(function () { loadStatus(false); loadUpdates(false); }, 1500);
+            } else {
+                layer.msg((res && res.message) || (label + ' 更新失败'), { icon: 2, time: 4000 });
+            }
+        }, 'json').fail(function (xhr) {
+            var msg = (xhr.responseJSON && xhr.responseJSON.message) || (label + ' 更新失败');
+            layer.msg(msg, { icon: 2, time: 4000 });
+        }).always(function () {
+            layer.close(loading);
+            updating = false;
+        });
+    }
+
+    $('#btnCheckUpdates').on('click', function () {
+        var btn = $(this).prop('disabled', true).html('<i class="fa fa-spinner fa-spin"></i> 检查中…');
+        loadUpdates(true);
+        setTimeout(function () {
+            btn.prop('disabled', false).html('<i class="fa fa-arrow-circle-up"></i> 检查更新');
+        }, 4000);
+    });
+
+    $('#btnPanelUpgrade').on('click', function () { openUpdateDialog('panel'); });
+
+    $('#svcGrid').on('click', '[data-update-key]', function () {
+        if ($(this).hasClass('layui-btn-disabled')) { return; }
+        openUpdateDialog('component', $(this).data('updateKey'));
+    });
+
     skeleton();
     loadStatus(false);
+    loadUpdates(false);
 });
 </script>
 </body>

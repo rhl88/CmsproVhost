@@ -51,9 +51,9 @@ class VhostApiClient
      * 统一请求入口：GET 走 query，POST 走 JSON；失败按配置重试。
      * 返回接口 data 字段（无 data 时返回 null）。
      */
-    private function request(string $path, array $params = [], bool $post = false): mixed
+    private function request(string $path, array $params = [], bool $post = false, ?int $timeout = null, ?int $retry = null): mixed
     {
-        $json = $this->requestEnvelope($path, $params, $post);
+        $json = $this->requestEnvelope($path, $params, $post, $timeout, $retry);
 
         return $json['data'] ?? null;
     }
@@ -66,15 +66,15 @@ class VhostApiClient
      *
      * @return array<string,mixed>
      */
-    private function requestEnvelope(string $path, array $params = [], bool $post = false): array
+    private function requestEnvelope(string $path, array $params = [], bool $post = false, ?int $timeout = null, ?int $retry = null): array
     {
         $url = $this->baseUrl . $path;
         $lastError = '未知错误';
 
-        for ($attempt = 0; $attempt <= $this->retry; $attempt++) {
+        for ($attempt = 0; $attempt <= ($retry ?? $this->retry); $attempt++) {
             try {
                 /** @var PendingRequest $http */
-                $http = Http::timeout($this->timeout)
+                $http = Http::timeout($timeout ?? $this->timeout)
                     ->withHeaders(['X-Api-Key' => $this->apiKey, 'Accept' => 'application/json'])
                     ->withoutVerifying();
                 $response = $post ? $http->asJson()->post($url, $params) : $http->get($url, $params);
@@ -109,6 +109,56 @@ class VhostApiClient
     public function ping(): array
     {
         $result = $this->request('/host/v1/ping', [], true);
+
+        return is_array($result) ? $result : [];
+    }
+
+    /**
+     * 面板自身是否有新版（版本服务「面板维护 → panel」当前平台的已发布版本）。
+     *
+     * @return array<string,mixed> current / latest / hasUpdate / changelog / fileName / fileSize / url / platform / server / message
+     */
+    public function panelUpdate(): array
+    {
+        $result = $this->request('/host/v1/panel/update', [], true, 20, 0);
+
+        return is_array($result) ? $result : [];
+    }
+
+    /**
+     * 触发面板升级：面板会下载、替换二进制并重启，本调用立即返回提示文案。
+     *
+     * @return array<string,mixed>
+     */
+    public function panelUpgrade(): array
+    {
+        // 只发一次：升级会重启面板，重试会造成重复触发
+        $result = $this->request('/host/v1/panel/upgrade', [], true, 30, 0);
+
+        return is_array($result) ? $result : [];
+    }
+
+    /**
+     * 环境组件（MySQL / PHP / Nginx / Redis）的当前版本与版本服务里的最新版本。
+     *
+     * @return array<string,mixed> items: [{key,label,current,latest,hasUpdate,fileName,fileSize,changelog,...}]
+     */
+    public function componentUpdates(): array
+    {
+        $result = $this->request('/host/v1/components/update', [], true, 30, 0);
+
+        return is_array($result) ? $result : [];
+    }
+
+    /**
+     * 按组件标识更新环境组件。面板内是同步执行（下载 → 解压 → 停服务 → 换目录 → 起服务），
+     * 大包可能要几分钟，因此单独放大超时并且不重试（重试等于升级两次）。
+     *
+     * @return array<string,mixed> message
+     */
+    public function upgradeComponent(string $key): array
+    {
+        $result = $this->request('/host/v1/components/upgrade', ['key' => $key], true, 600, 0);
 
         return is_array($result) ? $result : [];
     }

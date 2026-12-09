@@ -71,6 +71,13 @@ Route::post('/api/services/{service}/{action}', [ServiceController::class, 'acti
     ->whereIn('action', ['start', 'stop', 'restart'])
     ->name('services.action');
 
+// 面板与环境组件版本更新（版本服务「面板维护」里启用的版本）
+Route::get('/api/services/updates', [ServiceController::class, 'updates'])->name('services.updates');
+Route::post('/api/services/panel/upgrade', [ServiceController::class, 'upgradePanel'])->name('services.panel.upgrade');
+Route::post('/api/services/{service}/upgrade', [ServiceController::class, 'upgrade'])
+    ->whereIn('service', ['nginx', 'php', 'mysql', 'redis'])
+    ->name('services.upgrade');
+
 // 应用设置（独立菜单入口）
 Route::get('/settings', [SettingController::class, 'index'])->name('settings.index');
 

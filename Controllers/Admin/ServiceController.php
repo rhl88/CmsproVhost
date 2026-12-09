@@ -110,6 +110,109 @@ class ServiceController extends BaseController
         ]));
     }
 
+    /**
+     * 可用更新：面板自身版本 + 四个环境组件的最新已发布版本。
+     *
+     * 面板与组件都从版本服务取「面板维护」里当前平台的已发布版本，
+     * 当前版本由面板本机探测（各运行时二进制 --version），版本服务不可达时逐个给出原因。
+     */
+    public function updates(): JsonResponse
+    {
+        if (! $this->hasPermission('service.operate')) {
+            return $this->forbidden('管理服务');
+        }
+
+        try {
+            $client = VhostConnectionService::client();
+        } catch (Throwable $e) {
+            return response()->json(ApiResponse::error(50001, '连接面板失败：' . $e->getMessage()));
+        }
+
+        $panel = [];
+        $items = [];
+        $server = '';
+        $platform = '';
+        $messages = [];
+
+        try {
+            $panel = $client->panelUpdate();
+        } catch (Throwable $e) {
+            $messages[] = '面板：' . $e->getMessage();
+        }
+
+        try {
+            $data = $client->componentUpdates();
+            $items = is_array($data['items'] ?? null) ? $data['items'] : [];
+            $server = (string) ($data['server'] ?? '');
+            $platform = (string) ($data['platform'] ?? '');
+        } catch (Throwable $e) {
+            $messages[] = '环境组件：' . $e->getMessage();
+        }
+
+        // 只保留服务管理页认得的四个组件
+        $items = array_values(array_filter($items, static function ($it) {
+            return is_array($it) && isset(self::SERVICES[strtolower((string) ($it['key'] ?? ''))]);
+        }));
+
+        return response()->json(ApiResponse::success([
+            'panel' => [
+                'current' => (string) ($panel['current'] ?? ''),
+                'latest' => (string) ($panel['latest'] ?? ''),
+                'hasUpdate' => (bool) ($panel['hasUpdate'] ?? false),
+                'fileName' => (string) ($panel['fileName'] ?? ''),
+                'fileSize' => (int) ($panel['fileSize'] ?? 0),
+                'changelog' => (string) ($panel['changelog'] ?? ''),
+                'platform' => (string) ($panel['platform'] ?? $platform),
+                'server' => (string) ($panel['server'] ?? $server),
+                'message' => (string) ($panel['message'] ?? ''),
+            ],
+            'components' => $items,
+            'server' => $server,
+            'platform' => $platform,
+            'message' => implode('；', $messages),
+        ]));
+    }
+
+    /** 触发面板升级（面板会重启，前端稍后刷新即可） */
+    public function upgradePanel(): JsonResponse
+    {
+        if (! $this->hasPermission('service.operate')) {
+            return $this->forbidden('管理服务');
+        }
+
+        try {
+            $data = VhostConnectionService::client()->panelUpgrade();
+            $message = (string) ($data['message'] ?? '已开始升级面板');
+
+            return response()->json(ApiResponse::success($data, $message));
+        } catch (Throwable $e) {
+            return response()->json(ApiResponse::error(50001, '升级面板失败：' . $e->getMessage()));
+        }
+    }
+
+    /** 更新一个环境组件（同步执行，下载替换完成才返回） */
+    public function upgrade(string $service): JsonResponse
+    {
+        if (! $this->hasPermission('service.operate')) {
+            return $this->forbidden('管理服务');
+        }
+
+        $service = strtolower(trim($service));
+        if (! isset(self::SERVICES[$service])) {
+            return response()->json(ApiResponse::error(40001, '不支持的组件：' . $service));
+        }
+        $label = self::SERVICES[$service]['label'];
+
+        try {
+            $data = VhostConnectionService::client()->upgradeComponent($service);
+            $message = (string) ($data['message'] ?? ($label . ' 已更新'));
+
+            return response()->json(ApiResponse::success($data, $message));
+        } catch (Throwable $e) {
+            return response()->json(ApiResponse::error(50001, $label . ' 更新失败：' . $e->getMessage()));
+        }
+    }
+
     /** 服务启停：service 只允许四个服务名，action 只允许 start / stop / restart */
     public function action(Request $request, string $service, string $action): JsonResponse
     {
