@@ -84,7 +84,8 @@ class VhostDatabaseAdminTest extends VhostTestCase
             ->assertSee('MySQL')
             ->assertSee('Redis')
             ->assertSee('服务信息')
-            ->assertSee('键空间');
+            ->assertSee('redisDbTabs')
+            ->assertSee('加 * 号可模糊搜索');
     }
 
     public function test_list_merges_site_name(): void
@@ -264,5 +265,74 @@ class VhostDatabaseAdminTest extends VhostTestCase
 
         // 路由 only 允许 start/stop/restart，其它动作进不来
         $this->postJson(self::BASE . '/api/redis/reload', [])->assertNotFound();
+    }
+
+    public function test_redis_keys_list_normalizes_fields_and_validates_db(): void
+    {
+        $this->actingAdmin();
+        Http::fake(fn (Request $request) => Http::response([
+            'ok' => true,
+            'data' => [
+                'total' => 2,
+                'items' => [
+                    ['name' => 'cache:a', 'val' => 'hello', 'value_type' => 'string', 'value_length' => 5, 'expire' => 3600],
+                    ['key' => 'cache:b', 'value' => 'world', 'type' => 'string', 'length' => 5, 'ttl' => -1],
+                ],
+            ],
+        ]));
+
+        $this->getJson(self::BASE . '/api/redis/keys?db=1&keyword=*cache*&page=1&per_page=20')
+            ->assertOk()
+            ->assertJsonPath('data.total', 2)
+            ->assertJsonPath('data.items.0.key', 'cache:a')
+            ->assertJsonPath('data.items.0.value', 'hello')
+            ->assertJsonPath('data.items.0.type', 'string')
+            ->assertJsonPath('data.items.0.ttl', 3600)
+            ->assertJsonPath('data.items.1.ttl', -1);
+
+        Http::assertSent(fn (Request $request) => str_contains($request->url(), '/host/v1/redis/keys')
+            && str_contains($request->url(), 'db=1')
+            && str_contains($request->url(), 'keyword=%2Acache%2A'));
+
+        $this->getJson(self::BASE . '/api/redis/keys?db=99')
+            ->assertOk()
+            ->assertJsonPath('code', 40001);
+    }
+
+    public function test_redis_key_delete_and_update(): void
+    {
+        $this->actingAdmin();
+        Http::fake(fn () => Http::response(['ok' => true, 'data' => []]));
+
+        $this->postJson(self::BASE . '/api/redis/key/delete', ['db' => 0, 'key' => 'cache:a'])
+            ->assertOk()
+            ->assertJsonPath('code', 0);
+
+        $this->postJson(self::BASE . '/api/redis/key/update', ['db' => 0, 'key' => 'cache:a', 'value' => 'new'])
+            ->assertOk()
+            ->assertJsonPath('code', 0);
+
+        Http::assertSent(fn (Request $request) => str_contains($request->url(), '/host/v1/redis/key/delete')
+            && $request->data()['key'] === 'cache:a');
+        Http::assertSent(fn (Request $request) => str_contains($request->url(), '/host/v1/redis/key/update')
+            && $request->data()['value'] === 'new');
+
+        // 缺键名 / 非法 db
+        $this->postJson(self::BASE . '/api/redis/key/delete', ['db' => 0, 'key' => ''])
+            ->assertOk()
+            ->assertJsonPath('code', 40001);
+        $this->postJson(self::BASE . '/api/redis/key/update', ['db' => 16, 'key' => 'x', 'value' => 'y'])
+            ->assertOk()
+            ->assertJsonPath('code', 40001);
+    }
+
+    public function test_redis_keys_degrade_when_panel_lacks_endpoint(): void
+    {
+        $this->actingAdmin();
+        Http::fake(fn () => Http::response(['ok' => false, 'message' => '未知接口：/host/v1/redis/keys']));
+
+        $this->getJson(self::BASE . '/api/redis/keys')
+            ->assertOk()
+            ->assertJsonPath('code', 50001);
     }
 }

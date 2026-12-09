@@ -646,6 +646,46 @@ class VhostApiClient
         return is_array($row) ? $row : [];
     }
 
+    /**
+     * 浏览指定 db 的键（面板未实现时由调用方捕获异常并降级）。
+     *
+     * @return array{items:array,total:int}
+     */
+    public function redisKeys(int $db, string $keyword, int $page, int $perPage): array
+    {
+        $data = $this->request('/host/v1/redis/keys', [
+            'db' => $db,
+            'keyword' => $keyword,
+            'page' => $page,
+            'per_page' => $perPage,
+        ]);
+
+        if (!is_array($data)) {
+            return ['items' => [], 'total' => 0];
+        }
+
+        $items = $data['items'] ?? $data['list'] ?? $data['data'] ?? [];
+        $total = (int) ($data['total'] ?? $data['count'] ?? count($items));
+
+        return ['items' => is_array($items) ? $items : [], 'total' => $total];
+    }
+
+    public function deleteRedisKey(int $db, string $key): void
+    {
+        $this->request('/host/v1/redis/key/delete', ['db' => $db, 'key' => $key], true);
+    }
+
+    public function updateRedisKey(int $db, string $key, string $value): array
+    {
+        $data = $this->request('/host/v1/redis/key/update', [
+            'db' => $db,
+            'key' => $key,
+            'value' => $value,
+        ], true);
+
+        return is_array($data) ? $data : [];
+    }
+
     // ══ 文件 ══════════════════════════════════════════════════════════
 
     public function createDir(string $path): void

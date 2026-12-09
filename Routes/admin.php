@@ -54,6 +54,10 @@ Route::get('/api/database-root', [DatabaseController::class, 'rootAccount'])->na
 Route::post('/api/database-root/password', [DatabaseController::class, 'resetRootPassword'])->name('databases.root.password');
 // Redis：信息 + 状态 + 启停（密码与端口仍以面板控制台为准）
 Route::get('/api/redis/info', [DatabaseController::class, 'redisInfo'])->name('redis.info');
+// Redis 键浏览/编辑/删除（面板未实现时控制器返回降级错误）
+Route::get('/api/redis/keys', [DatabaseController::class, 'redisKeys'])->name('redis.keys');
+Route::post('/api/redis/key/delete', [DatabaseController::class, 'redisKeyDelete'])->name('redis.key.delete');
+Route::post('/api/redis/key/update', [DatabaseController::class, 'redisKeyUpdate'])->name('redis.key.update');
 Route::get('/api/redis', [DatabaseController::class, 'redisStatus'])->name('redis.status');
 Route::post('/api/redis/{action}', [DatabaseController::class, 'redisAction'])
     ->whereIn('action', ['start', 'stop', 'restart'])

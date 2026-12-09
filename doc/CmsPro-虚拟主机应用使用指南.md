@@ -46,11 +46,15 @@ CmsProPC 虚拟主机桥接应用：把 CmsProPC 控制面板的 `/host/v1/*` �
   - **重设密码**：可选「自动生成」（面板生成强密码，`api_version` ≥ 3 时同步站点 `.env`）或「手动输入」（8–64 位）。新密码只在弹层里显示一次，需当场复制；回包若带 `warning`（如站点 `.env` 未找到）会在弹层里提示。
   - **备份**：调面板 `POST /host/v1/database/backup`（mysqldump），备份文件落在面板侧备份目录。
   - **删除**：调面板 `POST /host/v1/database/delete`，会同时 DROP 数据库与账号，不可恢复（二次确认）。
-- **Redis**：只做状态与启停——读 `GET /host/v1/service/status?name=redis` 显示运行状态，按钮调 `POST /host/v1/service/admin`（`start` / `stop` / `restart`，停止需二次确认）。端口与密码属于面板控制台凭据，host API 未开放，需在 CmsProPC 控制台查看与修改。
+- **Redis**：运行状态行显示状态、端口与小字「服务信息」入口（弹层展示版本、运行时长、连接数、内存、键总数、命中率、每秒命令、持久化）；下方为 DB0–DB15 键空间切换与键列表（键、值、类型、长度、有效期），支持模糊搜索、查看值、编辑 string 键、单个/批量删除。启停仍走 `POST /host/v1/service/admin`（`start` / `stop` / `restart`，停止需二次确认）。端口与密码属于面板控制台凭据，host API 未开放，需在 CmsProPC 控制台查看与修改。
 - **创建数据库**：搜索行最右侧「创建数据库」→ 库名、账号留空时自动生成（`vhost_` + 6 位随机），密码留空自动生成 16 位随机串；可选「所属站点」建立绑定，可填备注。创建前先 `database/find` 查重，冲突自动换名重试；成功后弹窗展示库名/账号/密码，密码只显示这一次。
 - **ROOT 账号**：搜索行最右侧「ROOT 账号」→ 查看 root 账号、主机、端口与密码（默认掩码，可显示/复制），并可在弹层内重设 root 密码（自动生成或手输，可选同步站点 `.env`）。**该功能依赖面板 host API 提供 `GET /host/v1/database/root` 与 `POST /host/v1/database/root`**，面板未开放时弹层给出说明与接口清单，不报错。
-- **Redis**：tab 展示 Redis 运行时信息——版本、运行时长、客户端连接、内存占用（含上限）、键总数、命中率、每秒命令、持久化状态，以及各 `db` 的键数量与过期键数量；保留启动/停止/重启。**信息读取依赖面板 `GET /host/v1/redis/info`**，未开放时只显示运行状态与启停，并提示面板需要补充的字段。
-- **权限**：页面需 `cmspro.vhost.database.view`，写操作（重设密码、备份、删除、启停 Redis）需 `cmspro.vhost.database.operate`。
+- **Redis 信息**：「服务信息」弹层展示版本、运行时长、客户端连接、内存占用（含上限）、键总数、命中率、每秒命令、持久化状态；DB 标签上的键数量来自 `GET /host/v1/redis/info` 的 `databases`。未开放 `redis/info` 时不影响 DB 标签与键列表。
+- **Redis 键浏览**：依赖面板新增三个 host 接口，未实现时键表格区域显示降级说明：
+  - `GET /host/v1/redis/keys?db=0&keyword=*test*&page=1&per_page=20`，返回 `{total, items:[{key,value,type,length,ttl}]}`（兼容 `name/val/value_type/value_length/expire` 字段名；`ttl=-1` 表示永久、`-2` 表示键不存在）。
+  - `POST /host/v1/redis/key/delete`，body `{db,key}`。
+  - `POST /host/v1/redis/key/update`，body `{db,key,value}`，仅建议支持 string 类型。
+- **权限**：页面需 `cmspro.vhost.database.view`，写操作（重设密码、备份、删除、启停 Redis、编辑/删除键）需 `cmspro.vhost.database.operate`。
 
 站点数据实时读面板 `/host/v1/site/list`，本应用不缓存站点列表。落库的只有站点数据库凭据（`app_cmspro_vhost_site_databases`，密码加密），定位是「展示缓存 + 历史兼容」：面板 `api_version` ≥ 3 起密码可通过 `database/find` 与 `site/database` 回读，密码的权威来源在面板。老站点（本版之前创建）在管理页显示「暂无数据库信息」，点「创建数据库」先查面板 `site/database`（有库直接按面板回填凭据），没有再按同一规则补建（幂等）。
 
@@ -93,6 +97,7 @@ CmsProPC 虚拟主机桥接应用：把 CmsProPC 控制面板的 `/host/v1/*` �
 | Linux 保存伪静态报 `"location" directive is not allowed here` | Linux 面板把伪静态片段 include 在 `location /` 内，片段里不能写 `location`。本应用已按面板 `os` 自适应该提示，根因需面板改为 server 级加载。 |
 | 数据库管理里 Redis 的端口、密码看不到 | 面板 host API 未开放 Redis 凭据读取，只能到 CmsProPC 控制台查看；本应用只提供状态与启停。 |
 | ROOT 账号弹层提示「面板未开放 root 账号接口」 | 面板尚未提供 `/host/v1/database/root`（GET/POST），需 CmsProPC 补齐后本页自动生效。 |
-| Redis 只显示运行状态、没有内存/键数 | 面板尚未提供 `/host/v1/redis/info`，补齐后本页自动展示完整指标。 |
+| Redis 只显示运行状态、没有内存/键数 | 面板尚未提供 `/host/v1/redis/info`，补齐后「服务信息」弹层与 DB 键数量自动展示。 |
+| Redis 键列表提示「面板暂未开放 Redis 键浏览接口」 | 面板尚未提供 `redis/keys`、`redis/key/delete`、`redis/key/update`，需 CmsProPC 团队按上文契约补齐；启停与状态不受影响。 |
 | Linux 上「备份」提示暂未开放 | Linux 版面板 `database/backup` 仍为第二批能力，Windows 版已实现。 |
 | 重设密码后站点连不上库 | 勾选了「同步 .env」但站点 `.env` 不存在或路径不在运行目录时，面板只改库密码不同步配置，页面会回带 `warning` 提示需手工更新。 |

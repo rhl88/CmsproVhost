@@ -68,8 +68,29 @@
         .redis-sub .hd { font-size: 13px; font-weight: 600; color: var(--db-text); margin-bottom: 10px; }
         .redis-keyspace { padding: 0 18px 18px; }
         .redis-empty { padding: 18px; }
-        .redis-subtabs .layui-tab-title li { font-size: 13px; padding: 0 14px; min-width: auto; }
-        .redis-subtabs .layui-tab-title { border-bottom-color: var(--db-line); }
+        .redis-info-link { margin-left: 4px; font-size: 12px; color: var(--db-primary); cursor: pointer; }
+        .redis-info-link:hover { text-decoration: underline; }
+        .redis-dbbar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; padding: 14px 18px 6px; }
+        .redis-dbtabs { display: flex; gap: 4px; flex-wrap: wrap; }
+        .redis-dbtab {
+            min-width: 46px; text-align: center; padding: 6px 10px; font-size: 13px; color: #4e5969;
+            border: 1px solid var(--db-line); border-radius: 6px; background: #fff; cursor: pointer; user-select: none;
+        }
+        .redis-dbtab:hover { border-color: var(--db-primary); color: var(--db-primary); }
+        .redis-dbtab.active { background: var(--db-primary); border-color: var(--db-primary); color: #fff; }
+        .redis-dbtab .cnt { font-size: 11px; opacity: .75; margin-left: 3px; }
+        .redis-search { display: flex; gap: 8px; align-items: center; }
+        .redis-search .layui-input { width: 280px; height: 34px; border-radius: 6px; }
+        .redis-search .layui-btn { height: 34px; line-height: 34px; border-radius: 6px; padding: 0 12px; }
+        .redis-table-wrap { padding: 8px 18px 18px; }
+        .redis-key-empty { padding: 24px 0; }
+        .key-cell { font-family: Consolas, Monaco, monospace; font-size: 12px; color: var(--db-text); word-break: break-all; cursor: pointer; }
+        .key-cell:hover { color: var(--db-primary); }
+        .val-cell { font-family: Consolas, Monaco, monospace; font-size: 12px; color: #6b7280; max-width: 360px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
+        .ttl-cell { font-size: 12px; color: #4e5969; }
+        .ttl-cell.perm { color: #86909c; }
+        .key-type { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 4px; background: #f2f3f5; color: #4e5969; font-family: Consolas, Monaco, monospace; }
+        .key-ops a { margin-right: 6px; }
 
         @media (max-width: 992px) { .redis-stats { grid-template-columns: repeat(2, 1fr); } }
         @media (max-width: 576px) { .redis-stats { grid-template-columns: 1fr; } }
@@ -118,6 +139,7 @@
                             运行状态：<span id="redisState" class="layui-badge layui-bg-gray">读取中…</span>
                             <span style="color:#c9cdd4;">|</span>
                             <span id="redisPortText">端口 —</span>
+                            <a href="javascript:;" id="btnRedisInfo" class="redis-info-link" data-permission="cmspro.vhost.database.view">服务信息</a>
                         </div>
                         <div class="right">
                             <button type="button" class="layui-btn layui-btn-primary" id="btnRedisRefresh"><i class="fa fa-refresh"></i> 刷新</button>
@@ -127,37 +149,24 @@
                         </div>
                     </div>
 
-                    <div id="redisInfoArea" style="display:none;">
-                        <div class="layui-tab layui-tab-brief redis-subtabs" lay-filter="redisSubTabs" style="margin:4px 18px 0;">
-                            <ul class="layui-tab-title">
-                                <li class="layui-this" lay-id="overview">服务信息</li>
-                                <li lay-id="keyspace">键空间</li>
-                            </ul>
-                            <div class="layui-tab-content" style="padding:16px 0 0;">
-                                <div class="layui-tab-item layui-show">
-                                    <div id="redisStats" class="redis-stats" style="padding:0;"></div>
-                                    <div id="redisSubStats" class="redis-sub" style="padding:12px 0 0;"></div>
-                                </div>
-                                <div class="layui-tab-item">
-                                    <div id="redisKeyspaceWrap" class="redis-keyspace" style="padding:0 0 18px;">
-                                        <table id="redisDbTable" lay-filter="redisDbTable"></table>
-                                    </div>
-                                    <div id="redisKeyspaceEmpty" class="db-pane-tips" style="padding:0;display:none;">
-                                        <i class="fa fa-info-circle"></i> 面板未返回键空间数据（未设置 database 或有权限限制）。
-                                    </div>
-                                </div>
-                            </div>
+                    <div class="redis-dbbar">
+                        <div class="redis-dbtabs" id="redisDbTabs"></div>
+                        <div class="redis-search">
+                            <input type="text" id="redisKeyword" class="layui-input" placeholder="加 * 号可模糊搜索，如：*test*" autocomplete="off">
+                            <button type="button" class="layui-btn layui-btn-primary" id="btnRedisSearch"><i class="fa fa-search"></i></button>
+                            <button type="button" class="layui-btn layui-btn-primary" id="btnRedisReset">重置</button>
+                            <button type="button" class="layui-btn layui-btn-danger" id="btnRedisBatchDel" data-permission="cmspro.vhost.database.operate">批量删除</button>
                         </div>
                     </div>
-                    <div id="redisEmpty" class="redis-empty">
-                        <div class="notice-box" style="margin:0 0 14px;">
-                            <b><i class="fa fa-exclamation-triangle"></i> 面板暂未开放 Redis 信息接口</b><br>
-                            Redis 的版本、内存、连接数、键空间等指标需要面板 host API 提供 <b>GET /host/v1/redis/info</b> 才能读取。
-                            运行状态与启停仍可正常使用；端口与密码请在 CmsProPC 控制台「设置 / 凭据」中查看。
-                        </div>
-                        <div class="db-pane-tips" style="padding:0;">
-                            <i class="fa fa-wrench"></i>
-                            CMSPRO 侧已按以下字段渲染，面板返回即可直接展示：版本、端口、运行时长、客户端连接数、内存占用与上限、键总数、命中率、每秒命令、持久化状态、各 db 键数量。
+
+                    <div class="redis-table-wrap">
+                        <table id="redisKeyTable" lay-filter="redisKeyTable"></table>
+                        <div id="redisKeyEmpty" class="redis-key-empty" style="display:none;">
+                            <div class="notice-box" style="margin:0;">
+                                <b><i class="fa fa-exclamation-triangle"></i> 面板暂未开放 Redis 键浏览接口</b><br>
+                                键列表、值预览、编辑与删除需要 CmsProPC 面板提供 <b>GET /host/v1/redis/keys</b>、<b>POST /host/v1/redis/key/delete</b>、<b>POST /host/v1/redis/key/update</b>。
+                                运行状态、启停与「服务信息」仍可正常使用。
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -178,8 +187,6 @@ layui.use(['table', 'form', 'layer', 'jquery', 'element'], function () {
     var busy = false;
     var sitesLoaded = false;
     var sites = [];
-    var redisSubActive = 'overview';
-    var redisRows = [];
 
     $.ajaxSetup({
         headers: { 'X-CSRF-TOKEN': '{{ csrf_token() }}' },
@@ -685,7 +692,237 @@ layui.use(['table', 'form', 'layer', 'jquery', 'element'], function () {
     $('#btnCreateDb').on('click', openCreate);
     $('#btnRoot').on('click', openRoot);
 
-    // ══ Redis ══
+    // ══ Redis：状态 + DB 键浏览 ══
+    var redisDb = 0;
+    var redisInfoCache = null;
+    var redisTableInited = false;
+
+    function fmtTtl(ttl) {
+        var n = Number(ttl);
+        if (ttl === -1 || n === -1) { return { text: '永久', cls: 'perm' }; }
+        if (ttl === -2 || n === -2) { return { text: '不存在', cls: 'perm' }; }
+        if (!isFinite(n) || n < 0) { return { text: '—', cls: 'perm' }; }
+        if (n < 60) { return { text: n + ' 秒', cls: '' }; }
+        var d = Math.floor(n / 86400), h = Math.floor(n % 86400 / 3600), m = Math.floor(n % 3600 / 60);
+        var parts = [];
+        if (d) { parts.push(d + ' 天'); }
+        if (h) { parts.push(h + ' 小时'); }
+        if (m && d === 0) { parts.push(m + ' 分'); }
+        return { text: parts.join(' ') || (n + ' 秒'), cls: '' };
+    }
+
+    function renderDbTabs(info) {
+        var counts = {};
+        var rows = (info && (info.databases || info.keyspace)) || [];
+        $.each(rows, function (_, r) {
+            var db = r.db !== undefined ? r.db : (r.name ? String(r.name).replace(/^db/, '') : '');
+            if (db !== '') { counts[db] = r.keys !== undefined ? r.keys : (r.count || 0); }
+        });
+        var html = '';
+        for (var i = 0; i < 16; i++) {
+            html += '<span class="redis-dbtab' + (i === redisDb ? ' active' : '') + '" data-db="' + i + '">DB' + i
+                + (counts[i] !== undefined ? '<span class="cnt">' + counts[i] + '</span>' : '') + '</span>';
+        }
+        $('#redisDbTabs').html(html);
+    }
+
+    function renderKeyTable() {
+        table.render({
+            elem: '#redisKeyTable',
+            url: REDIS + '/keys',
+            method: 'get',
+            page: true,
+            limit: 20,
+            limits: [20, 50, 100],
+            request: { pageName: 'page', limitName: 'per_page' },
+            where: { db: redisDb, keyword: $('#redisKeyword').val() || '' },
+            parseData: function (res) {
+                var data = (res && res.data) || {};
+                if (res && res.code !== 0) {
+                    $('#redisKeyTable').hide();
+                    $('#redisKeyEmpty').show();
+                    $('#redisKeyEmpty').find('.notice-box b').text('键列表读取失败');
+                    return { code: 1, msg: res.message || '读取失败', count: 0, data: [] };
+                }
+                $('#redisKeyTable').show();
+                $('#redisKeyEmpty').hide();
+                return { code: 0, msg: '', count: data.total || 0, data: data.items || [] };
+            },
+            cols: [[
+                { type: 'checkbox', width: 42 },
+                { field: 'key', title: '键', minWidth: 260, templet: function (d) {
+                    return '<span class="key-cell" lay-event="view" title="' + esc(d.key) + '">' + esc(d.key) + '</span>';
+                } },
+                { field: 'value', title: '值', minWidth: 300, templet: function (d) {
+                    return '<span class="val-cell" title="' + esc(d.value || '') + '">' + esc(d.value || '') + '</span>';
+                } },
+                { field: 'type', title: '数据类型', width: 110, templet: function (d) {
+                    return '<span class="key-type">' + esc(d.type || '—') + '</span>';
+                } },
+                { field: 'length', title: '数据长度', width: 100, align: 'right' },
+                { field: 'ttl', title: '有效期', width: 130, templet: function (d) {
+                    var t = fmtTtl(d.ttl);
+                    return '<span class="ttl-cell ' + t.cls + '" title="剩余 ' + esc(d.ttl) + ' 秒">' + esc(t.text) + '</span>';
+                } },
+                { title: '操作', width: 150, align: 'center', fixed: 'right', templet: function () {
+                    return '<span class="key-ops">'
+                        + '<a class="layui-btn layui-btn-xs layui-btn-normal" lay-event="edit" data-permission="cmspro.vhost.database.operate">编辑</a>'
+                        + '<a class="layui-btn layui-btn-xs layui-btn-danger" lay-event="del" data-permission="cmspro.vhost.database.operate">删除</a>'
+                        + '</span>';
+                } }
+            ]]
+        });
+    }
+
+    table.on('tool(redisKeyTable)', function (obj) {
+        var d = obj.data || {};
+        if (obj.event === 'view') { openKeyView(d); }
+        if (obj.event === 'edit') { openKeyEdit(d); }
+        if (obj.event === 'del') { deleteKey(d); }
+    });
+
+    function openKeyView(d) {
+        layer.open({
+            type: 1,
+            title: '键值详情 · ' + d.key,
+            area: ['680px', '520px'],
+            shadeClose: true,
+            content: '<div style="padding:16px 20px;">'
+                + '<div class="dlg-tip" style="margin-bottom:8px;">类型：<span class="key-type">' + esc(d.type || '—') + '</span>'
+                + '　长度：' + esc(d.length ?? '—') + '　有效期：' + esc(fmtTtl(d.ttl).text) + '</div>'
+                + '<div class="env-box" style="max-height:380px;overflow:auto;">' + esc(d.value || '') + '</div>'
+                + '</div>'
+        });
+    }
+
+    function openKeyEdit(d) {
+        if (d.type && d.type !== 'string') {
+            layer.msg('仅支持 string 类型键在线编辑，hash/list/set/zset 请通过面板控制台操作', { icon: 2, time: 3500 });
+            return;
+        }
+        layer.open({
+            type: 1,
+            title: '编辑键值 · ' + d.key,
+            area: ['680px', '520px'],
+            shadeClose: false,
+            btn: ['保存', '取消'],
+            content: '<div style="padding:16px 20px;">'
+                + '<textarea id="keyEditValue" class="layui-textarea" style="height:340px;font-family:Consolas,Monaco,monospace;font-size:12px;">' + esc(d.value || '') + '</textarea>'
+                + '<div class="dlg-tip" style="margin-top:8px;">保存后立即覆盖该键的值；TTL 与类型不变。</div>'
+                + '</div>',
+            yes: function (index) {
+                if (busy) { return; }
+                var value = $('#keyEditValue').val();
+                busy = true;
+                $.post(REDIS + '/key/update', { db: redisDb, key: d.key, value: value }, function (res) {
+                    if (res && res.code === 0) {
+                        layer.close(index);
+                        layer.msg('已保存', { icon: 1, time: 1200 });
+                        table.reload('redisKeyTable');
+                    } else {
+                        layer.msg((res && res.message) || '保存失败', { icon: 2, time: 3500 });
+                    }
+                }).fail(function (xhr) {
+                    layer.msg((xhr.responseJSON && xhr.responseJSON.message) || '保存失败', { icon: 2, time: 3500 });
+                }).always(function () { busy = false; });
+            }
+        });
+    }
+
+    function deleteKey(d) {
+        layer.confirm('确定删除键「' + d.key + '」？该操作不可恢复。', { icon: 3, title: '删除确认' }, function (index) {
+            layer.close(index);
+            if (busy) { return; }
+            busy = true;
+            $.post(REDIS + '/key/delete', { db: redisDb, key: d.key }, function (res) {
+                if (res && res.code === 0) {
+                    layer.msg('已删除', { icon: 1, time: 1200 });
+                    table.reload('redisKeyTable');
+                } else {
+                    layer.msg((res && res.message) || '删除失败', { icon: 2, time: 3500 });
+                }
+            }).fail(function (xhr) {
+                layer.msg((xhr.responseJSON && xhr.responseJSON.message) || '删除失败', { icon: 2, time: 3500 });
+            }).always(function () { busy = false; });
+        });
+    }
+
+    $('#redisDbTabs').on('click', '.redis-dbtab', function () {
+        redisDb = parseInt($(this).data('db'), 10) || 0;
+        $('#redisDbTabs .redis-dbtab').removeClass('active');
+        $(this).addClass('active');
+        table.reload('redisKeyTable', { where: { db: redisDb, keyword: $('#redisKeyword').val() || '' }, page: { curr: 1 } });
+    });
+
+    $('#btnRedisSearch').on('click', function () {
+        table.reload('redisKeyTable', { where: { db: redisDb, keyword: $('#redisKeyword').val() || '' }, page: { curr: 1 } });
+    });
+    $('#redisKeyword').on('keydown', function (e) { if (e.keyCode === 13) { $('#btnRedisSearch').trigger('click'); } });
+    $('#btnRedisReset').on('click', function () {
+        $('#redisKeyword').val('');
+        table.reload('redisKeyTable', { where: { db: redisDb, keyword: '' }, page: { curr: 1 } });
+    });
+    $('#btnRedisBatchDel').on('click', function () {
+        var checked = table.checkStatus('redisKeyTable').data || [];
+        if (!checked.length) { layer.msg('请先勾选要删除的键', { icon: 2 }); return; }
+        layer.confirm('确定删除选中的 ' + checked.length + ' 个键？不可恢复。', { icon: 3, title: '批量删除' }, function (index) {
+            layer.close(index);
+            if (busy) { return; }
+            busy = true;
+            var done = 0, fail = 0;
+            var next = function () {
+                if (done + fail >= checked.length) {
+                    busy = false;
+                    layer.msg(fail ? ('完成，' + fail + ' 个失败') : '已删除 ' + done + ' 个键', { icon: fail ? 2 : 1, time: 2000 });
+                    table.reload('redisKeyTable');
+                    return;
+                }
+                var d = checked[done + fail];
+                $.post(REDIS + '/key/delete', { db: redisDb, key: d.key }, function (res) {
+                    if (res && res.code === 0) { done++; } else { fail++; }
+                    next();
+                }).fail(function () { fail++; next(); });
+            };
+            next();
+        });
+    });
+
+    function openRedisInfo() {
+        var render = function (info) {
+            var rows = [
+                { lb: 'fa-cube', label: 'Redis 版本', vl: info.version || info.redis_version || '—' },
+                { lb: 'fa-clock-o', label: '运行时长', vl: info.uptime_human || info.uptime || '—' },
+                { lb: 'fa-users', label: '客户端连接', vl: info.clients !== undefined ? info.clients : info.connected_clients },
+                { lb: 'fa-tachometer', label: '内存占用', vl: info.memory || info.used_memory_human || '—', ft: info.maxmemory_human ? ('上限 ' + info.maxmemory_human) : '' },
+                { lb: 'fa-key', label: '键总数', vl: info.keys !== undefined ? info.keys : info.total_keys },
+                { lb: 'fa-bullseye', label: '命中率', vl: info.hit_rate || '—' },
+                { lb: 'fa-bolt', label: '每秒命令', vl: info.ops !== undefined ? info.ops : info.ops_per_sec },
+                { lb: 'fa-save', label: '持久化', vl: info.persistence || '—' }
+            ];
+            var html = '<div style="padding:18px 20px;"><div class="redis-stats" style="padding:0;grid-template-columns:repeat(4,1fr);">'
+                + $.map(rows, function (s) {
+                    return '<div class="redis-stat"><div class="lb"><i class="fa ' + s.lb + '"></i>' + esc(s.label) + '</div>'
+                        + '<div class="vl" style="font-size:18px;">' + esc(s.vl) + '</div>'
+                        + (s.ft ? '<div class="ft">' + esc(s.ft) + '</div>' : '') + '</div>';
+                }).join('') + '</div></div>';
+            layer.open({ type: 1, title: 'Redis 服务信息', area: ['820px', 'auto'], shadeClose: true, content: html });
+        };
+        if (redisInfoCache) { render(redisInfoCache); return; }
+        $.get(REDIS + '/info', function (res) {
+            var data = (res && res.code === 0) ? (res.data || {}) : {};
+            if (data.available && data.info) { redisInfoCache = data.info; render(data.info); }
+            else {
+                layer.open({
+                    type: 1, title: 'Redis 服务信息', area: ['560px', 'auto'], shadeClose: true,
+                    content: '<div style="padding:20px;"><div class="notice-box" style="margin:0;">'
+                        + '<b>面板暂未开放 Redis 信息接口</b><br>' + esc(data.message || '请确认 Redis 已运行且面板版本支持 redis/info。')
+                        + '</div></div>'
+                });
+            }
+        }).fail(function () { layer.msg('读取 Redis 信息失败', { icon: 2 }); });
+    }
+    $('#btnRedisInfo').on('click', openRedisInfo);
+
     function loadRedis(showMsg) {
         $.get(REDIS, function (res) {
             var running = null;
@@ -698,124 +935,34 @@ layui.use(['table', 'form', 'layer', 'jquery', 'element'], function () {
             } else {
                 $s.attr('class', 'layui-badge layui-bg-orange').text('未知（面板未返回）');
             }
-            if (showMsg && !showMsg.silent) {
-                layer.msg('状态已刷新', { icon: 1, time: 1200 });
-            }
+            if (showMsg && !showMsg.silent) { layer.msg('状态已刷新', { icon: 1, time: 1200 }); }
         }).fail(function () {
             $('#redisState').attr('class', 'layui-badge layui-bg-orange').text('未知');
         });
 
         $.get(REDIS + '/info', function (res) {
             var data = (res && res.code === 0) ? (res.data || {}) : {};
-            if (!data.available || !data.info) {
-                $('#redisInfoArea').hide();
-                $('#redisEmpty').show();
+            if (data.available && data.info) {
+                redisInfoCache = data.info;
+                $('#redisPortText').text(data.info.port ? ('端口 ' + data.info.port) : '端口 —');
+                renderDbTabs(data.info);
+            } else {
                 $('#redisPortText').text('端口 —');
-                return;
+                renderDbTabs(null);
             }
-            $('#redisEmpty').hide();
-            $('#redisInfoArea').show();
-            renderRedisInfo(data.info);
-            if (showMsg && !showMsg.silent) { layer.msg('Redis 信息已刷新', { icon: 1, time: 1200 }); }
-        }).fail(function () {
-            $('#redisInfoArea').hide();
-            $('#redisEmpty').show();
-        });
+        }).fail(function () { renderDbTabs(null); });
     }
-
-    function num(v, suffix) {
-        if (v === undefined || v === null || v === '') { return '—'; }
-        return esc(v) + (suffix || '');
-    }
-
-    function renderRedisInfo(info) {
-        var version = info.version || info.redis_version || '—';
-        var uptime = info.uptime_human || info.uptime || '—';
-        var clients = info.clients !== undefined ? info.clients : info.connected_clients;
-        var mem = info.memory || info.used_memory_human || '—';
-        var maxMem = info.maxmemory_human || '';
-        var keys = info.keys !== undefined ? info.keys : info.total_keys;
-        var hit = info.hit_rate || '—';
-        var ops = info.ops !== undefined ? info.ops : info.ops_per_sec;
-        var persistence = info.persistence || '—';
-        var port = info.port || '—';
-
-        if (port !== '—') { $('#redisPortText').text('端口 ' + port); }
-
-        var primary = [
-            { lb: 'fa-cube', label: 'Redis 版本', vl: num(version), ft: esc(info.mode || '') },
-            { lb: 'fa-clock-o', label: '运行时长', vl: num(uptime), ft: '自上次启动起' },
-            { lb: 'fa-users', label: '客户端连接', vl: num(clients), ft: '当前 connected_clients' },
-            { lb: 'fa-tachometer', label: '内存占用', vl: num(mem), ft: maxMem ? ('上限 ' + esc(maxMem)) : '未设置 maxmemory' }
-        ];
-        var secondary = [
-            { lb: 'fa-key', label: '键总数', vl: num(keys) },
-            { lb: 'fa-bullseye', label: '命中率', vl: num(hit), ft: (function () {
-                if (info.keyspace_hits !== undefined) {
-                    return '命中 ' + esc(info.keyspace_hits) + ' / 未命中 ' + esc(info.keyspace_misses);
-                }
-                return 'keyspace_hits / misses';
-            })() },
-            { lb: 'fa-bolt', label: '每秒命令', vl: num(ops) },
-            { lb: 'fa-save', label: '持久化', vl: num(persistence) }
-        ];
-
-        $('#redisStats').show().html($.map(primary, function (s) {
-            return '<div class="redis-stat"><div class="lb"><i class="fa ' + s.lb + '"></i>' + esc(s.label) + '</div>'
-                + '<div class="vl">' + s.vl + '</div>'
-                + '<div class="ft">' + (s.ft || '&nbsp;') + '</div></div>';
-        }).join(''));
-
-        $('#redisSubStats').show().html(
-            '<div class="redis-stats" style="padding:0;grid-template-columns:repeat(4,1fr);">'
-            + $.map(secondary, function (s) {
-                return '<div class="redis-stat"><div class="lb"><i class="fa ' + s.lb + '"></i>' + esc(s.label) + '</div>'
-                    + '<div class="vl" style="font-size:18px;">' + s.vl + '</div>'
-                    + '<div class="ft">' + (s.ft || '&nbsp;') + '</div></div>';
-            }).join('')
-            + '</div>'
-        );
-
-        var rows = info.databases || info.keyspace || [];
-        redisRows = Array.isArray(rows) ? rows : [];
-        if (redisSubActive === 'keyspace') { renderKeyspace(); }
-    }
-
-    /** 键空间表格按需渲染：所在 tab 隐藏时容器宽度为 0，等切过来再渲染 */
-    function renderKeyspace() {
-        if (!redisRows.length) {
-            $('#redisDbTable').hide();
-            $('#redisKeyspaceEmpty').show();
-            return;
-        }
-        $('#redisDbTable').show();
-        $('#redisKeyspaceEmpty').hide();
-        table.render({
-            elem: '#redisDbTable',
-            data: $.map(redisRows, function (r) {
-                return {
-                    db: (r.db !== undefined) ? ('db' + r.db) : (r.name || '—'),
-                    keys: r.keys !== undefined ? r.keys : (r.count || 0),
-                    expires: r.expires !== undefined ? r.expires : (r.ttl || 0)
-                };
-            }),
-            page: false,
-            limit: 100,
-            cols: [[
-                { field: 'db', title: '数据库', width: 200, templet: function (d) { return '<span style="font-family:Consolas,Monaco,monospace;">' + esc(d.db) + '</span>'; } },
-                { field: 'keys', title: '键数量', width: 200 },
-                { field: 'expires', title: '含过期时间的键' }
-            ]]
-        });
-    }
-
-    element.on('tab(redisSubTabs)', function () {
-        redisSubActive = $(this).attr('lay-id') || 'overview';
-        if (redisSubActive === 'keyspace') { renderKeyspace(); }
-    });
 
     element.on('tab(dbTabs)', function () {
-        if ($(this).attr('lay-id') === 'redis') { loadRedis({ silent: true }); }
+        if ($(this).attr('lay-id') === 'redis') {
+            loadRedis({ silent: true });
+            if (!redisTableInited) {
+                redisTableInited = true;
+                renderKeyTable();
+            } else {
+                table.reload('redisKeyTable');
+            }
+        }
     });
 
     $('#btnRedisRefresh').on('click', function () { loadRedis({ silent: false }); });

@@ -384,4 +384,116 @@ class DatabaseController extends BaseController
             return response()->json(ApiResponse::error(50001, $labels[$action] . '失败：' . $e->getMessage()));
         }
     }
+
+    /** Redis 键列表（面板未实现 redis/keys 时返回 50001，前端降级提示） */
+    public function redisKeys(Request $request): JsonResponse
+    {
+        if (! $this->hasPermission('database.view')) {
+            return $this->forbidden('查看数据库');
+        }
+
+        $db = (int) $request->input('db', 0);
+        if ($db < 0 || $db > 15) {
+            return response()->json(ApiResponse::error(40001, '数据库编号必须在 0-15 之间'));
+        }
+        $keyword = trim((string) $request->input('keyword', ''));
+        $page = max(1, (int) $request->input('page', 1));
+        $perPage = min(100, max(1, (int) $request->input('per_page', 20)));
+
+        try {
+            $result = VhostConnectionService::client()->redisKeys($db, $keyword, $page, $perPage);
+        } catch (VhostApiException $e) {
+            return response()->json(ApiResponse::error(50001, '键列表读取失败：' . $e->getMessage()));
+        } catch (Throwable $e) {
+            return response()->json(ApiResponse::error(50001, '键列表读取失败：' . $e->getMessage()));
+        }
+
+        $items = array_map(function ($row) {
+            if (! is_array($row)) {
+                return null;
+            }
+
+            return [
+                'key' => (string) ($row['key'] ?? $row['name'] ?? ''),
+                'value' => (string) ($row['value'] ?? $row['val'] ?? ''),
+                'type' => (string) ($row['type'] ?? $row['value_type'] ?? ''),
+                'length' => $row['length'] ?? $row['value_length'] ?? $row['size'] ?? '',
+                'ttl' => $row['ttl'] ?? $row['expire'] ?? $row['expires'] ?? -1,
+            ];
+        }, $result['items']);
+
+        return response()->json(ApiResponse::success([
+            'items' => array_values(array_filter($items, fn ($r) => $r !== null && $r['key'] !== '')),
+            'total' => $result['total'],
+        ]));
+    }
+
+    /** 删除单个 Redis 键 */
+    public function redisKeyDelete(Request $request): JsonResponse
+    {
+        if (! $this->hasPermission('database.operate')) {
+            return $this->forbidden('管理数据库');
+        }
+
+        [$db, $key, $error] = $this->validateRedisKey($request);
+        if ($error !== null) {
+            return response()->json(ApiResponse::error(40001, $error));
+        }
+
+        try {
+            VhostConnectionService::client()->deleteRedisKey($db, $key);
+
+            return response()->json(ApiResponse::success(null, '键已删除'));
+        } catch (VhostApiException $e) {
+            return response()->json(ApiResponse::error(50001, '删除失败：' . $e->getMessage()));
+        } catch (Throwable $e) {
+            return response()->json(ApiResponse::error(50001, '删除失败：' . $e->getMessage()));
+        }
+    }
+
+    /** 修改 string 类型 Redis 键的值 */
+    public function redisKeyUpdate(Request $request): JsonResponse
+    {
+        if (! $this->hasPermission('database.operate')) {
+            return $this->forbidden('管理数据库');
+        }
+
+        [$db, $key, $error] = $this->validateRedisKey($request);
+        if ($error !== null) {
+            return response()->json(ApiResponse::error(40001, $error));
+        }
+
+        $value = (string) $request->input('value', '');
+        if (mb_strlen($value) > 1024 * 1024) {
+            return response()->json(ApiResponse::error(40001, '值过长（上限 1MB）'));
+        }
+
+        try {
+            VhostConnectionService::client()->updateRedisKey($db, $key, $value);
+
+            return response()->json(ApiResponse::success(null, '键值已保存'));
+        } catch (VhostApiException $e) {
+            return response()->json(ApiResponse::error(50001, '保存失败：' . $e->getMessage()));
+        } catch (Throwable $e) {
+            return response()->json(ApiResponse::error(50001, '保存失败：' . $e->getMessage()));
+        }
+    }
+
+    /**
+     * @return array{0:int,1:string,2:?string}
+     */
+    private function validateRedisKey(Request $request): array
+    {
+        $db = (int) $request->input('db', -1);
+        $key = (string) $request->input('key', '');
+
+        if ($db < 0 || $db > 15) {
+            return [0, '', '数据库编号必须在 0-15 之间'];
+        }
+        if ($key === '' || mb_strlen($key) > 512) {
+            return [0, '', '键名不能为空且不能超过 512 字符'];
+        }
+
+        return [$db, $key, null];
+    }
 }
