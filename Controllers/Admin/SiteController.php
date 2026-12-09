@@ -880,19 +880,86 @@ class SiteController extends BaseController
         }
         $validated = $request->validate([
             'domain' => 'nullable|string|max:255',
+            'delete_dir' => 'nullable|boolean',
+            'drop_database' => 'nullable|boolean',
         ]);
         $domain = (string) ($validated['domain'] ?? '');
+        $deleteDir = (bool) ($validated['delete_dir'] ?? false);
+        $dropDatabase = (bool) ($validated['drop_database'] ?? false);
 
         try {
             $client = VhostConnectionService::client();
+            $warnings = [];
+            $databaseDropped = false;
+            $dirRemoved = null;
+
             if ($action === 'start') {
                 $client->startSite($siteId, $domain);
             } elseif ($action === 'stop') {
                 $client->stopSite($siteId, $domain);
             } else {
-                $client->deleteSite($siteId, $domain);
-                // 站点删除后清掉本地数据库凭据（面板库与账号不在此处理）
+                // 删库前先解析面板数据库 ID：本地缓存缺失时按库名回查
+                $dbRecord = SiteDatabaseService::get($siteId);
+                $dbName = (string) ($dbRecord?->db_name ?? '');
+                $dbUser = (string) ($dbRecord?->db_user ?? '');
+                $dbId = (int) ($dbRecord?->db_record_id ?? 0);
+
+                if ($dropDatabase) {
+                    if ($dbId <= 0 && $dbName !== '') {
+                        $found = $client->findDatabase($dbName);
+                        if (is_array($found)) {
+                            $dbId = (int) ($found['id'] ?? $found['record_id'] ?? 0);
+                        }
+                    }
+
+                    if ($dbId <= 0) {
+                        return response()->json(ApiResponse::error(
+                            40001,
+                            '未找到该站点关联的面板数据库记录，无法删除数据库；可取消勾选「数据库」后仅删除站点配置'
+                        ));
+                    }
+
+                    try {
+                        $client->deleteDatabase($dbId, $siteId, $dbName, $dbUser);
+                        $databaseDropped = true;
+                    } catch (VhostApiException $e) {
+                        // 面板库记录已不存在时视为已删除，不阻断站点删除
+                        if (str_contains($e->getMessage(), '不存在') || str_contains(strtolower($e->getMessage()), 'not found')) {
+                            $warnings[] = '数据库在面板中已不存在，跳过删除';
+                        } else {
+                            throw $e;
+                        }
+                    }
+                }
+
+                try {
+                    $result = $client->deleteSite($siteId, $domain, $deleteDir);
+                    if (array_key_exists('dir_removed', $result)) {
+                        $dirRemoved = (bool) $result['dir_removed'];
+                    }
+                } catch (VhostApiException $e) {
+                    // Windows 面板删站时目录删除失败会返回 ok:false，但站点记录与 Nginx 配置已删除
+                    if ($deleteDir && str_contains($e->getMessage(), '站点已删除')) {
+                        $dirRemoved = false;
+                        $warnings[] = $e->getMessage();
+                    } else {
+                        throw $e;
+                    }
+                }
+
+                // 站点删除成功（或目录删除失败但站点记录已删）后清掉本地数据库凭据缓存
                 SiteDatabaseService::forget($siteId);
+
+                $message = $label . '成功';
+                if ($deleteDir && $dirRemoved === false) {
+                    $message = '站点配置已删除，但网站目录删除失败，请手动检查目录';
+                }
+
+                return response()->json(ApiResponse::success([
+                    'dir_removed' => $dirRemoved,
+                    'database_dropped' => $databaseDropped,
+                    'warnings' => $warnings,
+                ], $message));
             }
 
             return response()->json(ApiResponse::success(null, $label . '成功'));

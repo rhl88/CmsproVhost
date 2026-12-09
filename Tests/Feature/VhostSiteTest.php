@@ -2,6 +2,7 @@
 
 namespace App\Apps\CmsproVhost\Tests\Feature;
 
+use App\Apps\CmsproVhost\Models\SiteDatabase;
 use App\Apps\CmsproVhost\Tests\VhostTestCase;
 use App\Models\ConfigItem;
 use Illuminate\Support\Facades\Crypt;
@@ -60,7 +61,9 @@ class VhostSiteTest extends VhostTestCase
         $this->get(self::BASE . '/sites')
             ->assertOk()
             ->assertSee('站点管理')
-            ->assertSee('域名关键字');
+            ->assertSee('域名关键字')
+            ->assertSee('站点目录')
+            ->assertSee('数据库（未关联）');
     }
 
     public function test_list_returns_sites_with_api_key_header(): void
@@ -113,6 +116,80 @@ class VhostSiteTest extends VhostTestCase
                     && (int) ($request->data()['siteid'] ?? 0) === 7;
             });
         }
+    }
+
+    public function test_delete_without_options_keeps_directory_and_database(): void
+    {
+        $this->actingAdmin();
+        $this->fakeSites([]);
+
+        $this->postJson(self::BASE . '/api/sites/7/delete', ['domain' => 'demo.example.com'])
+            ->assertOk()
+            ->assertJsonPath('code', 0)
+            ->assertJsonPath('data.dir_removed', null)
+            ->assertJsonPath('data.database_dropped', false);
+
+        Http::assertSent(function ($request) {
+            return str_contains($request->url(), '/host/v1/site/delete')
+                && ($request->data()['delete_dir'] ?? false) === false;
+        });
+        Http::assertNotSent(fn ($request) => str_contains($request->url(), '/host/v1/database/delete'));
+    }
+
+    public function test_delete_with_directory_and_database_drops_both(): void
+    {
+        $this->actingAdmin();
+        $migration = require __DIR__ . '/../../Migrations/2026_12_08_000001_create_app_cmspro_vhost_site_databases_table.php';
+        $migration->up();
+
+        SiteDatabase::create([
+            'site_id' => 7,
+            'domain' => 'demo.example.com',
+            'db_name' => 'vhost_demo',
+            'db_user' => 'vhost_demo',
+            'db_password' => 'secret',
+            'db_record_id' => 88,
+        ]);
+
+        Http::fake([
+            '*/host/v1/site/delete' => Http::response(['ok' => true, 'data' => ['dir_removed' => true]]),
+            '*/host/v1/database/delete' => Http::response(['ok' => true]),
+        ]);
+
+        $this->postJson(self::BASE . '/api/sites/7/delete', [
+            'domain' => 'demo.example.com',
+            'delete_dir' => true,
+            'drop_database' => true,
+        ])
+            ->assertOk()
+            ->assertJsonPath('code', 0)
+            ->assertJsonPath('data.dir_removed', true)
+            ->assertJsonPath('data.database_dropped', true);
+
+        Http::assertSent(function ($request) {
+            return str_contains($request->url(), '/host/v1/database/delete')
+                && (int) ($request->data()['id'] ?? 0) === 88;
+        });
+        Http::assertSent(function ($request) {
+            return str_contains($request->url(), '/host/v1/site/delete')
+                && ($request->data()['delete_dir'] ?? false) === true;
+        });
+        $this->assertNull(SiteDatabase::where('site_id', 7)->first());
+    }
+
+    public function test_delete_database_requires_resolvable_panel_record(): void
+    {
+        $this->actingAdmin();
+        $this->fakeSites([]);
+
+        $this->postJson(self::BASE . '/api/sites/7/delete', [
+            'drop_database' => true,
+        ])
+            ->assertOk()
+            ->assertJsonPath('code', 40001);
+
+        Http::assertNotSent(fn ($request) => str_contains($request->url(), '/host/v1/site/delete'));
+        Http::assertNotSent(fn ($request) => str_contains($request->url(), '/host/v1/database/delete'));
     }
 
     public function test_list_without_api_key_returns_friendly_error(): void

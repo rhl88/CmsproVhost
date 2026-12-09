@@ -19,6 +19,16 @@
         .site-form-body .layui-form-label { width: 84px; white-space: nowrap; }
         .site-form-body .layui-input-block { margin-left: 114px; }
         .site-form-foot { text-align: right; padding: 4px 22px 18px; }
+        .del-dialog { padding: 20px 22px 6px; }
+        .del-warn { display: flex; gap: 10px; align-items: flex-start; font-size: 15px; color: #333; line-height: 1.7; }
+        .del-warn > .fa { color: #ff9800; font-size: 22px; margin-top: 3px; }
+        .del-domain { color: #ff5722; font-weight: 600; word-break: break-all; }
+        .del-opts { display: flex; flex-wrap: wrap; gap: 14px 30px; padding: 16px 0 2px 34px; }
+        .del-opt { display: inline-flex; align-items: center; gap: 7px; font-size: 14px; color: #333; cursor: pointer; }
+        .del-opt input { width: 15px; height: 15px; cursor: pointer; }
+        .del-opt.disabled { color: #a9aeb8; cursor: not-allowed; }
+        .del-opt.disabled input { cursor: not-allowed; }
+        .del-note { margin-top: 14px; background: #fff7f6; border: 1px solid #fde2dc; color: #d9534f; border-radius: 6px; padding: 10px 12px; font-size: 13px; line-height: 1.7; }
     </style>
 </head>
 <body>
@@ -341,13 +351,14 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
     form.on('submit(searchBtn)', function () { reloadTable(); return false; });
     $('#btnReset').on('click', function () { $('#keyword').val(''); reloadTable(); });
 
-    function operate(id, domain, action, label) {
+    function operate(id, domain, action, label, options) {
         if (busy) { return; }
         busy = true;
         var loadIdx = layer.load();
+        var payload = Object.assign({ domain: domain }, options || {});
         $.ajax({
             url: API + '/' + id + '/' + action, type: 'POST', dataType: 'json',
-            contentType: 'application/json', data: JSON.stringify({ domain: domain }),
+            contentType: 'application/json', data: JSON.stringify(payload),
             success: function (res) {
                 layer.close(loadIdx);
                 layer.msg(res.message || (label + (res.code === 0 ? '成功' : '失败')), { icon: res.code === 0 ? 1 : 2 });
@@ -429,12 +440,53 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
             return;
         }
         if (obj.event === 'del') {
-            layer.confirm('确认删除站点「' + (data.name || data.id) + '」？该操作不可恢复。', { icon: 3 }, function (index) {
-                layer.close(index);
-                operate(data.id, data.name, 'delete', '删除');
-            });
+            openDeleteDialog(data);
         }
     });
+
+    // 删除站点：勾选是否同时删除网站目录、关联数据库（默认均不勾，仅删站点配置）
+    function openDeleteDialog(data) {
+        var db = data.database || null;
+        var dbName = db && db.db_name ? db.db_name : '';
+        var html = '<div class="del-dialog">'
+            + '<div class="del-warn"><i class="fa fa-exclamation-circle"></i>'
+            + '<div>是否要删除站点 <span class="del-domain">[' + esc(data.name || data.id) + ']</span>，关联的数据库、站点目录！</div></div>'
+            + '<div class="del-opts">'
+            + '<label class="del-opt"><input type="checkbox" id="delDir"> 站点目录</label>'
+            + (dbName
+                ? '<label class="del-opt"><input type="checkbox" id="delDb"> 数据库（' + esc(dbName) + '）及账号</label>'
+                : '<label class="del-opt disabled"><input type="checkbox" id="delDb" disabled> 数据库（未关联）</label>')
+            + '</div>'
+            + '<div class="del-note">删除后站点配置、域名绑定与伪静态将一并移除；勾选的网站目录、数据库及账号不可恢复。面板数据库回收站未开启时，请谨慎操作。</div>'
+            + '</div>';
+
+        layer.open({
+            type: 1,
+            title: '删除站点 - [' + (data.name || data.id) + ']',
+            area: ['540px', 'auto'],
+            shadeClose: false,
+            content: html,
+            btn: ['取消', '下一步'],
+            yes: function (index) {
+                var deleteDir = $('#delDir').is(':checked');
+                var dropDatabase = $('#delDb').is(':checked');
+                var parts = [];
+                if (deleteDir) { parts.push('网站目录'); }
+                if (dropDatabase) { parts.push('数据库及账号'); }
+                var confirmText = parts.length
+                    ? '确认删除站点「' + (data.name || data.id) + '」及其：' + parts.join('、') + '？此操作不可恢复。'
+                    : '确认仅删除站点配置（保留网站目录与数据库）？';
+                layer.confirm(confirmText, { icon: 3, title: '最终确认' }, function (confirmIndex) {
+                    layer.close(confirmIndex);
+                    layer.close(index);
+                    operate(data.id, data.name, 'delete', '删除', {
+                        delete_dir: deleteDir,
+                        drop_database: dropDatabase
+                    });
+                });
+            }
+        });
+    }
 
     // 添加站点按钮不在表格内，需在页面初始化时单独按权限隐藏
     hidePermButtons();

@@ -222,9 +222,21 @@ class VhostApiClient
         return $siteId;
     }
 
-    public function deleteSite(int $btSiteId, string $domain): void
+    /**
+     * 删除站点。
+     *
+     * @param bool $deleteDir 是否同时删除站点目录（面板 delete_dir）
+     * @return array<string,mixed> 面板返回的 data（可能含 dir_removed / dir）
+     */
+    public function deleteSite(int $btSiteId, string $domain, bool $deleteDir = false): array
     {
-        $this->request('/host/v1/site/delete', ['siteid' => $btSiteId], true);
+        $data = $this->request('/host/v1/site/delete', [
+            'siteid' => $btSiteId,
+            'domain' => $domain,
+            'delete_dir' => $deleteDir,
+        ], true);
+
+        return is_array($data) ? $data : [];
     }
 
     public function startSite(int $btSiteId, string $domain): void
