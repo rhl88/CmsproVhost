@@ -4,7 +4,7 @@
 
 ## 应用定位
 
-轻量桥接应用，无数据库表，提供独立的「站点管理」与「应用设置」后台页面。把 CmsProPC 控制面板（Windows 常驻服务，默认 `127.0.0.1:9502`）开放的 `/host/v1/*` 接口封装成统一客户端，并向 `CmsproSaas` 注册面板驱动，使 Saas 可以像调度宝塔面板一样调度 CmsProPC 节点。
+轻量桥接应用，仅一张站点数据库凭据表（`app_cmspro_vhost_site_databases`，密码加密，面板 api_version ≥ 3 后降级为展示缓存），提供独立的「站点管理」与「应用设置」后台页面。把 CmsProPC 控制面板（Windows / Linux 常驻服务，默认 `127.0.0.1:9502`）开放的 `/host/v1/*` 接口封装成统一客户端，并向 `CmsproSaas` 注册面板驱动，使 Saas 可以像调度宝塔面板一样调度 CmsProPC 节点。
 
 ## 覆盖的框架特性
 
@@ -32,7 +32,7 @@
 - **站点生命周期**：`addSite`、`findSite`、`sites`、`deleteSite`、`startSite`、`stopSite`、`restartSite`、`publishStopPage`、`setSitePhpVersion`、`siteRunPath` / `setSiteRunPath`、`siteRewrite` / `setSiteRewrite`、`siteConfig` / `saveSiteConfig`
 - **域名 / SSL / 子目录**：`siteDomains`、`addSiteDomain`、`deleteSiteDomain`、`siteSsl` / `setSiteSsl`、`siteDirBindings`、`addDirBinding`、`deleteDirBinding`
 - **备份**：`siteBackup`、`latestSiteBackup`、`latestDatabaseBackup`、`backupDatabase`
-- **数据库**：`addDatabase`、`findDatabase`、`setDatabasePassword`、`deleteDatabase`
+- **数据库**：`addDatabase`、`findDatabase`、`siteDatabase`（站点关联库，面板 api_version ≥ 3）、`resetSiteDatabasePassword`（面板生成并回传新密码）、`setDatabasePassword`、`deleteDatabase`；端点表同步登记 `databaseList`
 - **文件**：`createDir`、`deleteDir`、`deleteFile`、`copyFile`、`readFile`、`saveFile`、`fileList`、`uploadFile`、`downloadToFile`、`unzip`
 - **计划任务 / 查询**：`addCrontab`、`delCrontab`、`executeCrontabScript`、`crontabLogs`、`queryTable`
 - **异步执行约定**：Linux CmsProPC 的 `/host/v1/crontab/execute` 与宝塔手动执行一致，启动脚本后立即返回 `started/pid`，脚本在独立会话中继续运行；SaaS 开通编排通过 `.done`/`.error` 标记和 `crontabLogs` 轮询结果，避免下载、解压、安装等长任务占住 HTTP 请求。

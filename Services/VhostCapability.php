@@ -52,9 +52,12 @@ class VhostCapability
         'siteConfig' => '/host/v1/site/config',
         'siteDirBindings' => '/host/v1/site/dir-bindings',
         'siteBackup' => '/host/v1/site/backup',
+        // 站点级数据库（面板 api_version >= 3）：GET 查站点关联库，POST 建库/改密
+        'siteDatabase' => '/host/v1/site/database',
         'backupLatest' => '/host/v1/backup/latest',
         'databaseAdd' => '/host/v1/database/add',
         'databaseFind' => '/host/v1/database/find',
+        'databaseList' => '/host/v1/database/list',
         'databasePassword' => '/host/v1/database/password',
         'databaseDelete' => '/host/v1/database/delete',
         'databaseBackup' => '/host/v1/database/backup',

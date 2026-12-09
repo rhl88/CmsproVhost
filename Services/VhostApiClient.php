@@ -53,6 +53,21 @@ class VhostApiClient
      */
     private function request(string $path, array $params = [], bool $post = false): mixed
     {
+        $json = $this->requestEnvelope($path, $params, $post);
+
+        return $json['data'] ?? null;
+    }
+
+    /**
+     * 返回完整响应体（`ok` / `data` / 顶层附加字段）。
+     *
+     * 个别接口（如 site/database 改密）把 `warning`、`env_synced` 放在顶层，
+     * 只取 data 会丢掉这些提示，故单独暴露整包。
+     *
+     * @return array<string,mixed>
+     */
+    private function requestEnvelope(string $path, array $params = [], bool $post = false): array
+    {
         $url = $this->baseUrl . $path;
         $lastError = '未知错误';
 
@@ -78,7 +93,7 @@ class VhostApiClient
                     throw new VhostApiException((string) ($json['message'] ?? 'CmsProPC API 调用失败'), $path);
                 }
 
-                return $json['data'] ?? null;
+                return $json;
             } catch (VhostApiException $e) {
                 throw $e;
             } catch (Throwable $e) {
@@ -435,6 +450,66 @@ class VhostApiClient
         $row = $this->request('/host/v1/database/find', ['name' => $name]);
 
         return is_array($row) && $row !== [] ? $row : null;
+    }
+
+    /**
+     * 站点关联的数据库（面板 api_version >= 3）。
+     *
+     * 站点没有库时面板返回 data:null，这里一并归为 null。
+     *
+     * @return array<string,mixed>|null
+     */
+    public function siteDatabase(int $btSiteId): ?array
+    {
+        if ($btSiteId <= 0) {
+            return null;
+        }
+
+        $row = $this->request('/host/v1/site/database', ['siteid' => $btSiteId]);
+
+        return is_array($row) && $row !== [] ? $row : null;
+    }
+
+    /**
+     * 重设站点数据库密码（面板 api_version >= 3）。
+     *
+     * 不传密码或传 generate=true 时由面板生成 16 位强密码，返回体里带新密码，
+     * 本应用据此更新本地凭据表。旧面板（没有该接口）会抛 VhostApiException，
+     * 由调用方回落到 database/password。
+     *
+     * @return array<string,mixed>
+     */
+    public function resetSiteDatabasePassword(int $btSiteId, ?string $password = null, bool $syncEnv = false): array
+    {
+        $payload = ['siteid' => $btSiteId, 'sync_env' => $syncEnv];
+        if ($password !== null && trim($password) !== '') {
+            $payload['password'] = $password;
+        } else {
+            $payload['generate'] = true;
+        }
+
+        $json = $this->requestEnvelope('/host/v1/site/database', $payload, true);
+        $data = is_array($json['data'] ?? null) ? $json['data'] : [];
+        // 面板把改密结果放在顶层：合并进 data 便于调用方统一读取
+        foreach (['password_changed', 'env_synced', 'warning'] as $key) {
+            if (array_key_exists($key, $json) && ! array_key_exists($key, $data)) {
+                $data[$key] = $json[$key];
+            }
+        }
+
+        return $data;
+    }
+
+    /** 面板接口版本（ping 里的 api_version；取不到返回 0）。 */
+    public function apiVersion(): int
+    {
+        try {
+            $info = $this->ping();
+        } catch (VhostApiException) {
+            return 0;
+        }
+
+        return (int) ($info['api_version'] ?? 0);
     }
 
     public function setDatabasePassword(int $recordId, string $name, string $user, string $password): void

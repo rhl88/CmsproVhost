@@ -40,6 +40,11 @@ class SiteDatabaseService
     /**
      * 确保站点拥有数据库；已存在则直接返回本地记录。
      *
+     * 面板 api_version >= 3 时以面板为唯一数据源：
+     *  - 先 GET /host/v1/site/database 取站点关联库（老站点/面板侧先建过的情况）；
+     *  - 没有就 addDatabase（带 siteid 建立关联），密码优先用面板回读值；
+     *  - 面板未回读密码（旧面板）时才用本应用生成的 16 位密码。
+     *
      * 返回 warning 而非抛异常：建站流程中建库失败不应回滚站点本身。
      *
      * @return array{record: ?SiteDatabase, warning: string}
@@ -59,30 +64,101 @@ class SiteDatabaseService
             return ['record' => null, 'warning' => '数据库凭据表不存在，请升级应用后再建库'];
         }
 
+        // 面板已有该站点的库：直接以面板为准落本地（老站点补建、或面板侧手动建过）
         try {
+            $panelDb = $client->siteDatabase($siteId);
+        } catch (Throwable) {
+            $panelDb = null; // 旧面板没有 site/database，按新流程建
+        }
+        if (is_array($panelDb) && trim((string) ($panelDb['name'] ?? '')) !== '') {
+            return self::storeFromPanel($siteId, $domain, $panelDb, '');
+        }
+
+        $lastError = '未知错误';
+        for ($i = 0; $i < self::NAME_ATTEMPTS; $i++) {
             $dbName = self::pickName($client);
             $password = Str::random(16);
-            $client->addDatabase($dbName, $dbName, $password, 0, 0, '站点 ' . $domain);
-            // 面板不回密码，库名 / 账号 / 记录 ID 从 find 回读
-            $found = $client->findDatabase($dbName);
-        } catch (Throwable $e) {
-            return ['record' => null, 'warning' => '数据库创建失败：' . $e->getMessage()];
+            try {
+                // sid 传站点 ID：面板据此建立「站点 → 数据库」关联，site/database 才查得到
+                $client->addDatabase($dbName, $dbName, $password, $siteId, 0, '站点 ' . $domain);
+                $found = $client->findDatabase($dbName);
+            } catch (Throwable $e) {
+                $lastError = $e->getMessage();
+                continue;
+            }
+
+            // 面板对同名库返回既有记录（api_version 3 起不再报错）：属于别的站点就换名重试，
+            // 否则两个站点会共用一个库
+            $foundSite = (int) ($found['siteid'] ?? 0);
+            if ($foundSite > 0 && $foundSite !== $siteId) {
+                $lastError = '库名 ' . $dbName . ' 已被站点 ' . $foundSite . ' 占用，已换名重试';
+                continue;
+            }
+
+            return self::storeFromPanel($siteId, $domain, is_array($found) ? $found : [], $password, $dbName);
         }
+
+        return ['record' => null, 'warning' => '数据库创建失败：' . $lastError];
+    }
+
+    /**
+     * 把面板返回的库记录落到本地表（本地表降级为展示/历史兼容）。
+     *
+     * @param array<string,mixed> $found 面板返回记录
+     * @param string $fallbackPassword 面板未回读密码时使用的本地密码
+     * @param string|null $fallbackName 面板未回读库名时使用的本地库名
+     * @return array{record: ?SiteDatabase, warning: string}
+     */
+    private static function storeFromPanel(int $siteId, string $domain, array $found, string $fallbackPassword, ?string $fallbackName = null): array
+    {
+        $name = trim((string) ($found['name'] ?? $fallbackName ?? ''));
+        if ($name === '') {
+            return ['record' => null, 'warning' => '面板未返回数据库名，凭据未保存'];
+        }
+        $user = trim((string) ($found['username'] ?? $name));
+        $password = (string) ($found['password'] ?? '');
+        if ($password === '') {
+            $password = $fallbackPassword;
+        }
+        $recordId = (int) ($found['id'] ?? $found['record_id'] ?? 0);
 
         try {
             $record = SiteDatabase::query()->create([
                 'site_id' => $siteId,
                 'domain' => $domain,
-                'db_name' => (string) ($found['name'] ?? $dbName),
-                'db_user' => (string) ($found['username'] ?? $dbName),
+                'db_name' => $name,
+                'db_user' => $user,
                 'db_password' => $password,
-                'db_record_id' => (int) ($found['id'] ?? 0),
+                'db_record_id' => $recordId,
             ]);
         } catch (Throwable $e) {
             return ['record' => null, 'warning' => '数据库已创建但凭据保存失败：' . $e->getMessage()];
         }
 
         return ['record' => $record, 'warning' => ''];
+    }
+
+    /**
+     * 重设密码后同步本地凭据表（面板是唯一真实来源，本地只做展示缓存）。
+     */
+    public static function replacePassword(int $siteId, string $newPassword, int $recordId = 0): ?SiteDatabase
+    {
+        if ($siteId <= 0 || $newPassword === '' || ! self::tableExists()) {
+            return null;
+        }
+
+        $record = self::get($siteId);
+        if ($record === null) {
+            return null;
+        }
+
+        $record->db_password = $newPassword;
+        if ($recordId > 0) {
+            $record->db_record_id = $recordId;
+        }
+        $record->save();
+
+        return $record;
     }
 
     /** 站点删除时清理本地凭据（面板库记录与库本身不在此处理）。 */

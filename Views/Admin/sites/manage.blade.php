@@ -105,7 +105,7 @@
                             </div>
                         </div>
                         <div class="layui-form-item">
-                            <label class="layui-form-label">数据库<i class="layui-icon layui-icon-tips field-tips" data-tips="建站时自动创建，密码只保存在本站点程序里，面板不回读"></i></label>
+                            <label class="layui-form-label">数据库<i class="layui-icon layui-icon-tips field-tips" data-tips="建站时自动创建，密码由面板统一管理；重设密码后站点 .env 同步更新"></i></label>
                             <div class="layui-input-block">
                                 @if (!empty($database))
                                     <div class="db-box" id="dbBox">
@@ -124,6 +124,7 @@
                                             <span class="db-val masked" id="dbPass" data-real="{{ $database['db_password'] }}">••••••••</span>
                                             <a class="db-btn" id="btnTogglePass">显示</a>
                                             <a class="db-btn" data-copy="{{ $database['db_password'] }}">复制</a>
+                                            <a class="db-btn" id="btnResetDbPass" data-permission="cmspro.vhost.site.operate">重设</a>
                                         </div>
                                     </div>
                                 @else
@@ -464,6 +465,60 @@ layui.use(['form', 'layer', 'jquery'], function () {
             complete: function () { busy = false; }
         });
         $(btn).prop('disabled', true);
+    });
+
+    // 重设密码：面板生成新密码并回传，关掉弹窗后刷新页面展示新值
+    $('#btnResetDbPass').on('click', function () {
+        if (busy) { return; }
+        layer.confirm('重设后旧密码立即失效，站点 .env 会同步更新（若程序另有配置文件需手动改）。继续？', {
+            title: '重设数据库密码',
+            btn: ['重设', '取消']
+        }, function (idx) {
+            layer.close(idx);
+            busy = true;
+            $.ajax({
+                url: BASE + '/database/reset',
+                type: 'POST',
+                dataType: 'json',
+                success: function (res) {
+                    if (!res || res.code !== 0) {
+                        layer.msg((res && res.message) || '重设失败', { icon: 2, time: 3000 });
+                        return;
+                    }
+                    var data = res.data || {};
+                    var html = '<div style="padding:16px 18px;font-size:13px;line-height:2;">'
+                        + '<div>新密码：<span style="font-family:Consolas,Monaco,monospace;font-weight:600;">' + esc(data.password || '') + '</span></div>'
+                        + (data.warning ? '<div style="color:#ff7d00;margin-top:6px;">' + esc(data.warning) + '</div>' : '')
+                        + '<div style="color:#8a8f99;margin-top:6px;">请复制保存，页面刷新后可在「密码」行查看。</div>'
+                        + '</div>';
+                    layer.open({
+                        type: 1, title: '密码已重设', area: '420px', shadeClose: true,
+                        content: html,
+                        btn: ['复制并关闭', '关闭'],
+                        yes: function (i) {
+                            var text = String(data.password || '');
+                            if (navigator.clipboard && navigator.clipboard.writeText) {
+                                navigator.clipboard.writeText(text).then(function () {
+                                    layer.close(i);
+                                    location.reload();
+                                }, function () { layer.close(i); location.reload(); });
+                            } else {
+                                layer.close(i);
+                                location.reload();
+                            }
+                        },
+                        btn2: function (i) {
+                            layer.close(i);
+                            location.reload();
+                        }
+                    });
+                },
+                error: function (xhr) {
+                    layer.msg((xhr.responseJSON && xhr.responseJSON.message) || '重设失败', { icon: 2, time: 3000 });
+                },
+                complete: function () { busy = false; }
+            });
+        });
     });
 
     form.render();

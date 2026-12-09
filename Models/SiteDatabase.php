@@ -5,7 +5,10 @@ namespace App\Apps\CmsproVhost\Models;
 use Illuminate\Database\Eloquent\Model;
 
 /**
- * 站点数据库凭据（面板只能建库、查库名与账号，密码由本应用生成并存此表）。
+ * 站点数据库凭据（加密存储）。
+ *
+ * 面板 api_version >= 3 起密码可由面板回读（`database/find`、`site/database`），
+ * 本表降级为「展示缓存 + 历史兼容」：老面板仍靠本应用生成密码并留存。
  *
  * @property int $id
  * @property int $site_id

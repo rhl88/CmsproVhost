@@ -26,6 +26,8 @@ Route::put('/api/sites/{id}', [SiteController::class, 'update'])->whereNumber('i
 Route::get('/api/sites/{id}/detail', [SiteController::class, 'detail'])->whereNumber('id')->name('sites.detail');
 // 站点数据库凭据：老站点补建（幂等）
 Route::post('/api/sites/{id}/database', [SiteController::class, 'createDatabase'])->whereNumber('id')->name('sites.database');
+// 站点数据库凭据：重设密码（面板生成并回传新密码）
+Route::post('/api/sites/{id}/database/reset', [SiteController::class, 'resetDatabase'])->whereNumber('id')->name('sites.database.reset');
 // 运行目录候选（站点目录下的一级子目录）
 Route::get('/api/sites/{id}/directories', [SiteController::class, 'directories'])->whereNumber('id')->name('sites.directories');
 Route::post('/api/sites/{id}/domains', [SiteController::class, 'syncDomains'])->whereNumber('id')->name('sites.domains');

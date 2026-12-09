@@ -9,6 +9,7 @@ use App\Http\Responses\ApiResponse;
 use App\Models\AppModel;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Throwable;
 
 /**
@@ -561,6 +562,66 @@ class SiteController extends BaseController
             ['database' => SiteDatabaseService::present($db['record'])],
             '数据库已就绪'
         ));
+    }
+
+    /**
+     * 重设站点数据库密码。
+     *
+     * 面板 api_version >= 3 时走 POST /host/v1/site/database：面板生成强密码、
+     * 连同站点 .env 一起改，并把新密码回传给本应用留存；旧面板没有该接口，
+     * 回落到 database/password + 本应用生成密码。
+     */
+    public function resetDatabase(string $id): JsonResponse
+    {
+        if (! $this->hasPermission('site.operate')) {
+            return $this->forbidden('管理站点');
+        }
+
+        $siteId = (int) $id;
+        if ($siteId <= 0) {
+            return response()->json(ApiResponse::error(40001, '站点 ID 无效'));
+        }
+
+        $local = SiteDatabaseService::get($siteId);
+        if ($local === null) {
+            return response()->json(ApiResponse::error(40001, '该站点还没有数据库凭据，请先创建数据库'));
+        }
+
+        try {
+            $client = VhostConnectionService::client();
+        } catch (Throwable $e) {
+            return response()->json(ApiResponse::error(50001, '面板连接失败：' . $e->getMessage()));
+        }
+
+        $warning = '';
+        $recordId = (int) $local->db_record_id;
+
+        try {
+            $result = $client->resetSiteDatabasePassword($siteId, null, true);
+            $newPassword = (string) ($result['password'] ?? '');
+            if ($newPassword === '') {
+                throw new VhostApiException('面板未回传新密码');
+            }
+            $warning = (string) ($result['warning'] ?? '');
+            $recordId = (int) ($result['id'] ?? $recordId);
+        } catch (Throwable) {
+            // 旧面板回落：自建密码 + database/password
+            $newPassword = Str::random(16);
+            try {
+                $client->setDatabasePassword($recordId, (string) $local->db_name, (string) $local->db_user, $newPassword);
+            } catch (Throwable $e) {
+                return response()->json(ApiResponse::error(50001, '密码重设失败：' . $e->getMessage()));
+            }
+            $warning = '面板版本较旧（未提供 site/database），密码由本站点生成，未同步站点 .env';
+        }
+
+        $record = SiteDatabaseService::replacePassword($siteId, $newPassword, $recordId);
+
+        return response()->json(ApiResponse::success([
+            'database' => SiteDatabaseService::present($record ?? $local),
+            'password' => $newPassword,
+            'warning' => $warning,
+        ], '密码已重设'));
     }
 
     /**
