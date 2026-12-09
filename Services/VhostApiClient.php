@@ -519,6 +519,63 @@ class VhostApiClient
         ], true);
     }
 
+    /**
+     * 数据库列表（面板 api_version >= 3 提供 database/list）。
+     *
+     * @return array{items: array<int,array<string,mixed>>, total: int}
+     */
+    public function databases(int $siteId = 0, string $keyword = '', int $page = 1, int $perPage = 20): array
+    {
+        $row = $this->request('/host/v1/database/list', [
+            'siteid' => $siteId,
+            'keyword' => $keyword,
+            'page' => $page,
+            'per_page' => $perPage,
+        ]);
+
+        $items = is_array($row) && is_array($row['items'] ?? null) ? $row['items'] : [];
+        $clean = [];
+        foreach ($items as $item) {
+            if (is_array($item)) {
+                $clean[] = $item;
+            }
+        }
+
+        return [
+            'items' => $clean,
+            'total' => (int) ($row['total'] ?? count($clean)),
+        ];
+    }
+
+    /**
+     * 按记录 ID 重设数据库密码（面板 api_version >= 3）。
+     *
+     * 不传密码时由面板生成 16 位强密码；返回体里带新密码，以及 env_synced / warning。
+     *
+     * @return array<string,mixed>
+     */
+    public function resetDatabasePassword(int $recordId, ?string $password = null, bool $syncEnv = false): array
+    {
+        $payload = ['id' => $recordId, 'sync_env' => $syncEnv];
+        if ($password !== null && trim($password) !== '') {
+            $payload['password'] = $password;
+        } else {
+            $payload['generate'] = true;
+        }
+
+        $json = $this->requestEnvelope('/host/v1/database/password', $payload, true);
+        $data = is_array($json['data'] ?? null) ? $json['data'] : [];
+
+        // 面板把改密结果放在响应顶层，合并进 data 便于调用方统一读取
+        foreach (['password_changed', 'env_synced', 'warning'] as $key) {
+            if (array_key_exists($key, $json) && ! array_key_exists($key, $data)) {
+                $data[$key] = $json[$key];
+            }
+        }
+
+        return $data;
+    }
+
     public function deleteDatabase(int $recordId, int $sid, string $name, string $user): void
     {
         $this->request('/host/v1/database/delete', ['id' => $recordId], true);

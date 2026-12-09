@@ -9,6 +9,7 @@
  * - 路由名前缀：cmspro.vhost.admin.
  */
 
+use App\Apps\CmsproVhost\Controllers\Admin\DatabaseController;
 use App\Apps\CmsproVhost\Controllers\Admin\SettingController;
 use App\Apps\CmsproVhost\Controllers\Admin\SiteController;
 use Illuminate\Support\Facades\Route;
@@ -38,6 +39,18 @@ Route::get('/api/sites/{id}/files', [SiteController::class, 'files'])->whereNumb
 Route::post('/api/sites/{id}/start', [SiteController::class, 'start'])->whereNumber('id')->name('sites.start');
 Route::post('/api/sites/{id}/stop', [SiteController::class, 'stop'])->whereNumber('id')->name('sites.stop');
 Route::post('/api/sites/{id}/delete', [SiteController::class, 'destroy'])->whereNumber('id')->name('sites.delete');
+
+// 数据库管理（独立菜单入口：MySQL / Redis 两个 tab）
+Route::get('/databases', [DatabaseController::class, 'index'])->name('databases.index');
+Route::get('/api/databases', [DatabaseController::class, 'list'])->name('databases.list');
+Route::post('/api/databases/{id}/password', [DatabaseController::class, 'resetPassword'])->whereNumber('id')->name('databases.password');
+Route::post('/api/databases/{id}/backup', [DatabaseController::class, 'backup'])->whereNumber('id')->name('databases.backup');
+Route::post('/api/databases/{id}/delete', [DatabaseController::class, 'destroy'])->whereNumber('id')->name('databases.delete');
+// Redis：状态 + 启停（密码与端口仍以面板控制台为准）
+Route::get('/api/redis', [DatabaseController::class, 'redisStatus'])->name('redis.status');
+Route::post('/api/redis/{action}', [DatabaseController::class, 'redisAction'])
+    ->whereIn('action', ['start', 'stop', 'restart'])
+    ->name('redis.action');
 
 // 应用设置（独立菜单入口）
 Route::get('/settings', [SettingController::class, 'index'])->name('settings.index');

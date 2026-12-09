@@ -33,6 +33,7 @@ class Install
     {
         $this->runMigrations();
         $this->seedDefaultConfigs();
+        $this->syncMenuOrder();
         $this->clearAppCache();
         Log::info(self::LOG_TAG . '安装完成');
     }
@@ -49,9 +50,43 @@ class Install
     {
         $this->runMigrations();
         $this->seedDefaultConfigs();
+        $this->syncMenuOrder();
         $this->cleanObsoleteFiles();
         $this->clearAppCache();
         Log::info(self::LOG_TAG . "升级完成：{$fromVersion} → {$toVersion}");
+    }
+
+    /**
+     * 按 manifest 的 children.order 重排本应用菜单。
+     *
+     * 框架的菜单同步只在「新建菜单」时写入 sort，升级不覆盖既有 sort，
+     * 新增菜单会与旧菜单同 sort（只能靠 id 兜底排序）。这里按 manifest 显式校正，
+     * 保证「数据库管理」稳定排在「应用设置」之前。
+     */
+    protected function syncMenuOrder(): void
+    {
+        $path = base_path('app/Apps/CmsproVhost/manifest.json');
+        if (! is_file($path)) {
+            return;
+        }
+        $manifest = json_decode((string) file_get_contents($path), true);
+        if (! is_array($manifest)) {
+            return;
+        }
+
+        foreach (($manifest['menus'] ?? []) as $group) {
+            foreach (($group['children'] ?? []) as $child) {
+                $code = trim((string) ($child['code'] ?? ''));
+                if ($code === '' || ! isset($child['order'])) {
+                    continue;
+                }
+
+                \App\Models\AdminMenu::where('app_id', self::APP_ID)
+                    ->where('code', $code)
+                    ->where('terminal_type', 'admin')
+                    ->update(['sort' => (int) $child['order']]);
+            }
+        }
     }
 
     /** 执行 Migrations 目录中的迁移（已记录在 migrations 表的跳过）。 */

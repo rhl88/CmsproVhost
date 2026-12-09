@@ -2,7 +2,7 @@
     "id": "cmspro.vhost",
     "name": "虚拟主机",
     "description": "CmsProPC 虚拟主机桥接应用：封装控制面板 API，为 CmsproSaas 提供站点、数据库、文件与服务的统一调度能力；并可对外转发面板调用，供中心 Saas 管理多节点。",
-    "version": "1.4.0",
+    "version": "1.5.0",
     "author": "CmsPro",
     "author_url": "https://www.cmspro.cn",
     "icon": "fa fa-server",
@@ -32,11 +32,18 @@
                     "order": 1
                 },
                 {
+                    "title": "数据库管理",
+                    "icon": "fa fa-database",
+                    "path": "/admin/cmspro/vhost/databases",
+                    "code": "admin_cmspro_vhost_databases",
+                    "order": 2
+                },
+                {
                     "title": "应用设置",
                     "icon": "fa fa-cog",
                     "path": "/admin/cmspro/vhost/settings",
                     "code": "admin_cmspro_vhost_settings",
-                    "order": 2
+                    "order": 3
                 }
             ]
         }
@@ -111,6 +118,14 @@
         {
             "code": "cmspro.vhost.site.operate",
             "name": "管理站点"
+        },
+        {
+            "code": "cmspro.vhost.database.view",
+            "name": "查看数据库"
+        },
+        {
+            "code": "cmspro.vhost.database.operate",
+            "name": "管理数据库"
         },
         {
             "code": "cmspro.vhost.setting.view",
