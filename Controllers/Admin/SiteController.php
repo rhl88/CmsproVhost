@@ -2,6 +2,7 @@
 
 namespace App\Apps\CmsproVhost\Controllers\Admin;
 
+use App\Apps\CmsproVhost\Models\SiteDatabase;
 use App\Apps\CmsproVhost\Services\SiteDatabaseService;
 use App\Apps\CmsproVhost\Services\VhostApiException;
 use App\Apps\CmsproVhost\Services\VhostConnectionService;
@@ -836,17 +837,57 @@ class SiteController extends BaseController
             $page = max(1, (int) $request->input('page', 1));
             $total = count($sites);
 
+            $rows = array_values(array_slice($sites, ($page - 1) * $perPage, $perPage));
+
             return response()->json([
                 'code' => 0,
                 'msg' => '',
                 'count' => $total,
-                'data' => array_values(array_slice($sites, ($page - 1) * $perPage, $perPage)),
+                'data' => $this->attachDatabaseSummary($rows),
             ]);
         } catch (VhostApiException $e) {
             return response()->json(ApiResponse::error(50001, $e->getMessage()));
         } catch (Throwable $e) {
             return response()->json(ApiResponse::error(50001, '站点列表读取失败：' . $e->getMessage()));
         }
+    }
+
+    /**
+     * 为列表行附加数据库摘要（只给库名与账号，不含密码）。
+     *
+     * list 直接透传面板 /host/v1/site/list 的数据，本身不带库信息，
+     * 而删除站点的确认弹层要判断「该站点是否关联数据库」，故按当前页批量补齐，
+     * 避免逐行查库造成 N+1；密码等敏感字段一律不进列表接口。
+     */
+    private function attachDatabaseSummary(array $rows): array
+    {
+        if ($rows === [] || ! SiteDatabaseService::tableExists()) {
+            return $rows;
+        }
+
+        $ids = [];
+        foreach ($rows as $row) {
+            $id = (int) ($row['id'] ?? 0);
+            if ($id > 0) {
+                $ids[] = $id;
+            }
+        }
+        if ($ids === []) {
+            return $rows;
+        }
+
+        $records = SiteDatabase::query()->whereIn('site_id', $ids)->get()->keyBy('site_id');
+
+        foreach ($rows as &$row) {
+            $record = $records->get((int) ($row['id'] ?? 0));
+            $row['db'] = $record === null ? null : [
+                'db_name' => (string) $record->db_name,
+                'db_user' => (string) $record->db_user,
+            ];
+        }
+        unset($row);
+
+        return $rows;
     }
 
     /** 启动站点 */

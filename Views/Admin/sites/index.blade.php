@@ -462,7 +462,8 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
 
     // 删除站点：勾选是否同时删除网站目录、关联数据库（默认均不勾，仅删站点配置）
     function openDeleteDialog(data) {
-        var db = data.database || null;
+        // 列表接口给的是精简摘要 db；detail 接口给的是完整 database，两者都兼容
+        var db = data.database || data.db || null;
         var dbName = db && db.db_name ? db.db_name : '';
         var html = '<div class="del-dialog">'
             + '<div class="del-warn"><i class="fa fa-exclamation-circle"></i>'
