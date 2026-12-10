@@ -41,7 +41,8 @@ class HostApiController
         '/host/v1/service/start' => 'POST',
         '/host/v1/service/admin' => 'POST',
         // 本地服务二进制更新（CmsProPC 1.1.0 起 Bin 归 root 独占，只能在面板侧替换）
-        '/host/v1/service/update' => 'POST',
+        // POST 触发、GET 查进度：面板侧是异步任务，下载+重启耗时远超网关超时
+        '/host/v1/service/update' => 'BOTH',
         '/host/v1/query-table' => 'GET',
         // ══ 站点 ══
         '/host/v1/site/add' => 'POST',
