@@ -29,6 +29,7 @@
         .del-opt.disabled { color: #a9aeb8; cursor: not-allowed; }
         .del-opt.disabled input { cursor: not-allowed; }
         .del-note { margin-top: 14px; background: #fff7f6; border: 1px solid #fde2dc; color: #d9534f; border-radius: 6px; padding: 10px 12px; font-size: 13px; line-height: 1.7; }
+        .del-foot { text-align: right; padding: 16px 0 12px; }
     </style>
 </head>
 <body>
@@ -473,33 +474,43 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
                 : '<label class="del-opt disabled"><input type="checkbox" id="delDb" disabled> 数据库（未关联）</label>')
             + '</div>'
             + '<div class="del-note">删除后站点配置、域名绑定与伪静态将一并移除；勾选的网站目录、数据库及账号不可恢复。面板数据库回收站未开启时，请谨慎操作。</div>'
+            + '<div class="del-foot">'
+            + '<button type="button" class="layui-btn layui-btn-primary layui-btn-sm" id="delCancel">取消</button>'
+            + '<button type="button" class="layui-btn layui-btn-danger layui-btn-sm" id="delNext">下一步</button>'
+            + '</div>'
             + '</div>';
 
+        // 按钮自绘、事件显式绑定，不再用 layer 的 btn 数组：
+        // btn 的下标与 yes / btn2 回调曾配错，出现过「点取消反而执行删除」。
+        // 现在「取消」只关窗，「下一步」才走勾选与最终确认，文案和行为一一对应。
         layer.open({
             type: 1,
             title: '删除站点 - [' + (data.name || data.id) + ']',
             area: ['540px', 'auto'],
             shadeClose: false,
+            btn: false,
             content: html,
-            // 与本应用其它弹层一致：btn1 是主操作、btn2 是取消（layer 的 yes 对应 btn1）。
-            // 之前写成 ['取消','下一步'] 却把流程挂在 yes 上，导致点「取消」反而往下走、
-            // 点「下一步」只是关窗。
-            btn: ['下一步', '取消'],
-            yes: function (index) {
-                var deleteDir = $('#delDir').is(':checked');
-                var dropDatabase = $('#delDb').is(':checked');
-                var parts = [];
-                if (deleteDir) { parts.push('网站目录'); }
-                if (dropDatabase) { parts.push('数据库及账号'); }
-                var confirmText = parts.length
-                    ? '确认删除站点「' + (data.name || data.id) + '」及其：' + parts.join('、') + '？此操作不可恢复。'
-                    : '确认仅删除站点配置（保留网站目录与数据库）？';
-                layer.confirm(confirmText, { icon: 3, title: '最终确认' }, function (confirmIndex) {
-                    layer.close(confirmIndex);
+            success: function (layero, index) {
+                layero.find('#delCancel').on('click', function () {
                     layer.close(index);
-                    operate(data.id, data.name, 'delete', '删除', {
-                        delete_dir: deleteDir,
-                        drop_database: dropDatabase
+                });
+
+                layero.find('#delNext').on('click', function () {
+                    var deleteDir = layero.find('#delDir').is(':checked');
+                    var dropDatabase = layero.find('#delDb').is(':checked');
+                    var parts = [];
+                    if (deleteDir) { parts.push('网站目录'); }
+                    if (dropDatabase) { parts.push('数据库及账号'); }
+                    var confirmText = parts.length
+                        ? '确认删除站点「' + (data.name || data.id) + '」及其：' + parts.join('、') + '？此操作不可恢复。'
+                        : '确认仅删除站点配置（保留网站目录与数据库）？';
+                    layer.confirm(confirmText, { icon: 3, title: '最终确认', btn: ['确定删除', '放弃'] }, function (confirmIndex) {
+                        layer.close(confirmIndex);
+                        layer.close(index);
+                        operate(data.id, data.name, 'delete', '删除', {
+                            delete_dir: deleteDir,
+                            drop_database: dropDatabase
+                        });
                     });
                 });
             }
