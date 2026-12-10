@@ -481,7 +481,10 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
             area: ['540px', 'auto'],
             shadeClose: false,
             content: html,
-            btn: ['取消', '下一步'],
+            // 与本应用其它弹层一致：btn1 是主操作、btn2 是取消（layer 的 yes 对应 btn1）。
+            // 之前写成 ['取消','下一步'] 却把流程挂在 yes 上，导致点「取消」反而往下走、
+            // 点「下一步」只是关窗。
+            btn: ['下一步', '取消'],
             yes: function (index) {
                 var deleteDir = $('#delDir').is(':checked');
                 var dropDatabase = $('#delDb').is(':checked');
