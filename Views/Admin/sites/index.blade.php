@@ -84,6 +84,12 @@
 
 <script type="text/html" id="opsTpl">
 @verbatim
+{{# if(d.is_main || d.protected){ }}
+<div>
+    <span class="layui-badge layui-bg-blue">系统主站</span>
+    <a class="layui-btn layui-btn-xs layui-btn-normal" lay-event="visit">访问</a>
+</div>
+{{# } else { }}
 <div>
     <a class="layui-btn layui-btn-xs layui-btn-primary" lay-event="edit" data-permission="cmspro.vhost.site.operate">管理</a>
     <a class="layui-btn layui-btn-xs layui-btn-normal" lay-event="files" data-permission="cmspro.vhost.site.view">文件</a>
@@ -91,6 +97,7 @@
     <a class="layui-btn layui-btn-xs" lay-event="stop" data-permission="cmspro.vhost.site.operate">停止</a>
     <a class="layui-btn layui-btn-xs layui-btn-danger" lay-event="del" data-permission="cmspro.vhost.site.operate">删除</a>
 </div>
+{{# } }}
 @endverbatim
 </script>
 
@@ -427,6 +434,14 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
 
     table.on('tool(siteTable)', function (obj) {
         var data = obj.data;
+        // 系统主站（面板自带站点，id=0）只读：只有「访问」
+        if (data.is_main || data.protected) {
+            if (obj.event === 'visit') {
+                var url = data.url || ('http://' + (data.name || ''));
+                window.open(url, '_blank', 'noopener');
+            }
+            return;
+        }
         if (obj.event === 'edit') {
             openManage(data);
             return;

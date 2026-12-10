@@ -875,7 +875,15 @@ class SiteController extends BaseController
         }
 
         $siteId = (int) $id;
-        if ($siteId <= 0) {
+        // 系统主站（面板自带站点）在面板侧固定 id=0、只读：给出明确原因，
+        // 而不是笼统的「站点 ID 无效」。
+        if ($siteId === 0) {
+            return response()->json(ApiResponse::error(
+                40301,
+                '这是 CmsPro 系统主站（控制面板与后台所在站点），受保护：不能删除、停止或修改。'
+            ));
+        }
+        if ($siteId < 0) {
             return response()->json(ApiResponse::error(40001, '站点 ID 无效'));
         }
         $validated = $request->validate([
