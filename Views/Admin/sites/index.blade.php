@@ -88,6 +88,8 @@
 {{# if(d.is_main || d.protected){ }}
 <div>
     <span class="layui-badge layui-bg-blue">系统主站</span>
+    <a class="layui-btn layui-btn-xs layui-btn-primary" lay-event="edit" data-permission="cmspro.vhost.site.operate">管理</a>
+    <a class="layui-btn layui-btn-xs layui-btn-normal" lay-event="files" data-permission="cmspro.vhost.site.view">文件</a>
     <a class="layui-btn layui-btn-xs layui-btn-normal" lay-event="visit">访问</a>
 </div>
 {{# } else { }}
@@ -435,12 +437,15 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
 
     table.on('tool(siteTable)', function (obj) {
         var data = obj.data;
-        // 系统主站（面板自带站点，id=0）只读：只有「访问」
-        if (data.is_main || data.protected) {
-            if (obj.event === 'visit') {
-                var url = data.url || ('http://' + (data.name || ''));
-                window.open(url, '_blank', 'noopener');
-            }
+        // 系统主站（面板自带站点，id=0）：可管理 / 看文件 / 访问，但删除与启停由面板拦截
+        var isMain = data.is_main || data.protected;
+        if (isMain && (obj.event === 'del' || obj.event === 'start' || obj.event === 'stop')) {
+            layer.msg('这是 CmsPro 系统主站（控制面板与后台所在站点），不能删除或停用', { icon: 0, time: 2500 });
+            return;
+        }
+        if (obj.event === 'visit') {
+            var url = data.url || ('http://' + (data.name || ''));
+            window.open(url, '_blank', 'noopener');
             return;
         }
         if (obj.event === 'edit') {

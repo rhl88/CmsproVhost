@@ -173,7 +173,7 @@ class SiteController extends BaseController
         }
 
         $siteId = (int) $id;
-        if ($siteId <= 0) {
+        if ($siteId < 0) {
             return response()->json(ApiResponse::error(40001, '站点 ID 无效'));
         }
 
@@ -220,8 +220,14 @@ class SiteController extends BaseController
             abort(403, '无权查看站点');
         }
 
-        $siteId = (int) $request->input('id', 0);
-        if ($siteId <= 0) {
+        // 站点 ID 允许为 0：面板把 CmsPro 系统主站作为固定 id=0 的受保护站点返回，
+        // 它同样要能进管理页（绑定域名、伪静态、SSL、文件）。只拒绝负数与空值。
+        $rawId = $request->input('id');
+        if ($rawId === null || $rawId === '') {
+            abort(404, '站点不存在');
+        }
+        $siteId = (int) $rawId;
+        if ($siteId < 0) {
             abort(404, '站点不存在');
         }
 
@@ -262,7 +268,7 @@ class SiteController extends BaseController
         }
 
         $siteId = (int) $id;
-        if ($siteId <= 0) {
+        if ($siteId < 0) {
             return response()->json(ApiResponse::error(40001, '站点 ID 无效'));
         }
 
@@ -319,7 +325,7 @@ class SiteController extends BaseController
         }
 
         $siteId = (int) $id;
-        if ($siteId <= 0) {
+        if ($siteId < 0) {
             return response()->json(ApiResponse::error(40001, '站点 ID 无效'));
         }
 
@@ -390,7 +396,7 @@ class SiteController extends BaseController
         }
 
         $siteId = (int) $id;
-        if ($siteId <= 0) {
+        if ($siteId < 0) {
             return response()->json(ApiResponse::error(40001, '站点 ID 无效'));
         }
 
@@ -426,7 +432,7 @@ class SiteController extends BaseController
         }
 
         $siteId = (int) $id;
-        if ($siteId <= 0) {
+        if ($siteId < 0) {
             return response()->json(ApiResponse::error(40001, '站点 ID 无效'));
         }
 
@@ -471,7 +477,7 @@ class SiteController extends BaseController
         }
 
         $siteId = (int) $id;
-        if ($siteId <= 0) {
+        if ($siteId < 0) {
             return response()->json(ApiResponse::error(40001, '站点 ID 无效'));
         }
 
@@ -538,7 +544,7 @@ class SiteController extends BaseController
         }
 
         $siteId = (int) $id;
-        if ($siteId <= 0) {
+        if ($siteId < 0) {
             return response()->json(ApiResponse::error(40001, '站点 ID 无效'));
         }
 
@@ -579,7 +585,7 @@ class SiteController extends BaseController
         }
 
         $siteId = (int) $id;
-        if ($siteId <= 0) {
+        if ($siteId < 0) {
             return response()->json(ApiResponse::error(40001, '站点 ID 无效'));
         }
 
@@ -639,7 +645,7 @@ class SiteController extends BaseController
         }
 
         $siteId = (int) $id;
-        if ($siteId <= 0) {
+        if ($siteId < 0) {
             return response()->json(ApiResponse::error(40001, '站点 ID 无效'));
         }
 
@@ -916,12 +922,12 @@ class SiteController extends BaseController
         }
 
         $siteId = (int) $id;
-        // 系统主站（面板自带站点）在面板侧固定 id=0、只读：给出明确原因，
-        // 而不是笼统的「站点 ID 无效」。
+        // 系统主站（面板自带站点）固定 id=0：删除与启停会拆掉控制面板本身，必须拒绝；
+        // 其余写操作（域名绑定、伪静态、SSL）走独立接口，主站已与普通站点同等可用。
         if ($siteId === 0) {
             return response()->json(ApiResponse::error(
                 40301,
-                '这是 CmsPro 系统主站（控制面板与后台所在站点），受保护：不能删除、停止或修改。'
+                '这是 CmsPro 系统主站（控制面板与后台所在站点），受保护：不能删除或停用；绑定域名、伪静态、SSL 请进「管理」设置。'
             ));
         }
         if ($siteId < 0) {

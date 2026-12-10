@@ -44,13 +44,17 @@
 - 请求地址与密钥不写入日志；接口失败信息截断 200 字符后抛出。
 - CmsProPC 端路径类接口在 Go 层统一做「安装目录内」边界校验，阻止目录穿越。
 
-## 1.9.2 变更：系统主站进站点列表（只读）
+## 1.9.2 变更：系统主站进站点列表并可管理
 
 面板 `GET /host/v1/site/list` 首位现在返回一条 `id=0`、`is_main=true`、`protected=true` 的 **CmsPro 系统主站**（面板自带站点：控制面板后台与站点首页所在的那个 server 块），名称取站点访问地址、目录为站点 `www` 根。
 
-- 列表页：该行显示「系统主站」徽标 + 「访问」按钮，不渲染管理 / 文件 / 启停 / 删除。
-- 后端：`SiteController::operate` 对 `id=0` 返回 `40301`「这是 CmsPro 系统主站（控制面板与后台所在站点），受保护：不能删除、停止或修改」，与面板侧 `site/delete|start|stop` 的拒绝口径一致。
-- 主站配置由面板的 nginx 主配置提供，不在 `conf/vhosts`（Windows）或 `conf/vhost`（Linux）注册表里，所以不做成可编辑站点——否则会生成重复 server 块。
+主站已从「nginx 主配置里的内联 server 块」抽成正常站点配置（Windows `conf/vhosts/_main.conf`、Linux `conf/vhost/_main.conf`），因此与普通站点共用同一套面板接口：
+
+- 可做：绑定自定义域名、伪静态、SSL、PHP 版本、文件管理、进管理页看基本信息。
+- 不可做：删除、启动/停止（`site/delete|start|stop` 由面板守卫拒绝）；运行目录固定 `/public`（`site/run-path` 拒绝修改）；`site/config` 整段覆盖被拒绝；基础域名 `127.0.0.1` / `localhost` / `::1` 不可解绑。
+- 列表页：该行显示「系统主站」徽标 + 管理 / 文件 / 访问按钮；`table` 事件对 `del|start|stop` 做前端兜底提示。
+- 后端：`SiteController` 全部站点级接口（详情、域名、伪静态、SSL、运行目录候选、文件、数据库）的 ID 校验由 `<= 0` 放宽为 `< 0`，`id=0` 正常进入主站；`operate` 对 `id=0` 仍返回 `40301`「这是 CmsPro 系统主站（控制面板与后台所在站点），受保护：不能删除或停止；绑定域名、伪静态、SSL 请进「管理」设置」。
+- 面板侧：`site/list` 里主站不再是临时拼出来的行，而是注册表成员；启动时把旧版残留在 `nginx.conf` 里的内联主站 server 块摘掉（备份 + `nginx -t` + 失败回滚），避免与新 `_main.conf` 抢同一个 `server_name`。
 
 同版本附带的对话框与数据修复：
 
