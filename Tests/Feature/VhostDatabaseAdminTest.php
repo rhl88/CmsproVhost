@@ -335,4 +335,132 @@ class VhostDatabaseAdminTest extends VhostTestCase
             ->assertOk()
             ->assertJsonPath('code', 50001);
     }
+
+    // ══ 备份中心 ══════════════════════════════════════════════════════
+
+    public function test_page_contains_backup_center_markup(): void
+    {
+        $this->actingAdmin();
+        $this->fakePanel();
+
+        $this->get(self::BASE . '/databases')
+            ->assertOk()
+            ->assertSee('bakList')
+            ->assertSee('bakAuto')
+            ->assertSee('openBackups')
+            ->assertSee('导入 SQL');
+    }
+
+    public function test_backups_list_and_download(): void
+    {
+        $this->actingAdmin();
+        Http::fake(function (Request $request) {
+            $url = $request->url();
+            if (str_contains($url, '/host/v1/database/backups')) {
+                return Http::response(['ok' => true, 'data' => [
+                    'items' => [[
+                        'id' => 12, 'type' => 1, 'pid' => 3, 'name' => 'db_vhost_abc123_20261211_101500.sql',
+                        'size' => 2048, 'addtime' => '2026-12-11 10:15:00', 'exists' => true,
+                    ]],
+                    'dir' => 'D:/cmspro/data/backups',
+                ]]);
+            }
+            if (str_contains($url, '/host/v1/database/backup/download')) {
+                return Http::response('-- SQL DUMP --', 200, [
+                    'Content-Type' => 'application/octet-stream',
+                    'Content-Disposition' => 'attachment; filename="db_vhost_abc123_20261211_101500.sql"',
+                ]);
+            }
+
+            return Http::response(['ok' => true, 'data' => null]);
+        });
+
+        $this->getJson(self::BASE . '/api/databases/3/backups')
+            ->assertOk()
+            ->assertJsonPath('code', 0)
+            ->assertJsonPath('data.items.0.name', 'db_vhost_abc123_20261211_101500.sql');
+
+        $res = $this->get(self::BASE . '/api/database-backups/12/download')->assertOk();
+        $this->assertSame('-- SQL DUMP --', $res->getContent());
+        $this->assertStringContainsString('db_vhost_abc123_20261211_101500.sql', (string) $res->headers->get('content-disposition'));
+
+        Http::assertSent(fn (Request $request) => str_contains($request->url(), '/host/v1/database/backups?id=3'));
+    }
+
+    public function test_restore_takes_auto_backup_then_restores(): void
+    {
+        $this->actingAdmin();
+        Http::fake(function (Request $request) {
+            $url = $request->url();
+            if (str_contains($url, '/host/v1/database/backup/restore')) {
+                return Http::response(['ok' => true, 'data' => ['db' => 'vhost_abc123', 'backup' => 'db_x.sql']]);
+            }
+            if (str_contains($url, '/host/v1/database/backup')) {
+                return Http::response(['ok' => true, 'data' => ['id' => 99, 'name' => 'db_auto.sql', 'size' => 10]]);
+            }
+
+            return Http::response(['ok' => true, 'data' => null]);
+        });
+
+        $this->postJson(self::BASE . '/api/database-backups/12/restore', [
+            'databaseid' => 3,
+            'auto_backup' => 1,
+        ])->assertOk()
+            ->assertJsonPath('code', 0)
+            ->assertJsonPath('data.auto_backup.name', 'db_auto.sql')
+            ->assertJsonPath('data.restore.db', 'vhost_abc123');
+
+        Http::assertSent(fn (Request $request) => str_contains($request->url(), '/host/v1/database/backup/restore')
+            && $request['id'] === 12);
+    }
+
+    public function test_delete_backup_calls_panel(): void
+    {
+        $this->actingAdmin();
+        Http::fake(fn () => Http::response(['ok' => true, 'data' => true]));
+
+        $this->postJson(self::BASE . '/api/database-backups/12/delete', [])
+            ->assertOk()
+            ->assertJsonPath('code', 0);
+
+        Http::assertSent(fn (Request $request) => str_contains($request->url(), '/host/v1/database/backup/delete')
+            && $request['id'] === 12);
+    }
+
+    public function test_import_sql_uploads_file_to_panel(): void
+    {
+        $this->actingAdmin();
+        Http::fake(function (Request $request) {
+            $url = $request->url();
+            if (str_contains($url, '/host/v1/database/backup')) {
+                return Http::response(['ok' => true, 'data' => ['id' => 77, 'name' => 'db_before_import.sql']]);
+            }
+            if (str_contains($url, '/host/v1/database/import')) {
+                return Http::response(['ok' => true, 'data' => ['db' => 'vhost_abc123', 'file' => 'dump.sql']]);
+            }
+
+            return Http::response(['ok' => true, 'data' => null]);
+        });
+
+        $this->post(self::BASE . '/api/databases/3/import', [
+            'sql' => \Illuminate\Http\UploadedFile::fake()->createWithContent('dump.sql', "CREATE TABLE t (id INT);\n"),
+            'auto_backup' => 1,
+        ])->assertOk()
+            ->assertJsonPath('code', 0)
+            ->assertJsonPath('data.import.db', 'vhost_abc123');
+
+        Http::assertSent(fn (Request $request) => str_contains($request->url(), '/host/v1/database/import?id=3')
+            && $request->method() === 'POST');
+    }
+
+    public function test_import_rejects_non_sql_file(): void
+    {
+        $this->actingAdmin();
+        $this->fakePanel();
+
+        $this->post(self::BASE . '/api/databases/3/import', [
+            'sql' => \Illuminate\Http\UploadedFile::fake()->createWithContent('dump.zip', 'PK'),
+        ])->assertOk()
+            ->assertJsonPath('code', 40001);
+    }
 }

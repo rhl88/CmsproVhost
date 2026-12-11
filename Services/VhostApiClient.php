@@ -239,6 +239,88 @@ class VhostApiClient
         $this->request('/host/v1/service/admin', ['name' => $name, 'type' => $type], true);
     }
 
+    // ══ 服务设置（host API v9）════════════════════════════════════════
+
+    /**
+     * 服务详情：版本、端口、二进制、配置文件、日志清单。
+     *
+     * @return array<string,mixed>
+     */
+    public function serviceDetail(string $name): array
+    {
+        $data = $this->request('/host/v1/service/detail', ['name' => $name]);
+
+        return is_array($data) ? $data : [];
+    }
+
+    /**
+     * 读取服务主配置文件。
+     *
+     * @return array{name:string,file:string,content:string,mtime?:string,size?:int}
+     */
+    public function serviceConfig(string $name): array
+    {
+        $data = $this->request('/host/v1/service/config', ['name' => $name]);
+
+        return [
+            'name' => (string) ($data['name'] ?? $name),
+            'file' => (string) ($data['file'] ?? ''),
+            'content' => (string) ($data['content'] ?? ''),
+            'mtime' => (string) ($data['mtime'] ?? ''),
+            'size' => (int) ($data['size'] ?? 0),
+        ];
+    }
+
+    /**
+     * 保存服务配置：面板先备份、再写入、再语法校验，失败自动回滚。
+     *
+     * @return array<string,mixed>
+     */
+    public function saveServiceConfig(string $name, string $content, bool $reload = false): array
+    {
+        $data = $this->request('/host/v1/service/config', [
+            'name' => $name,
+            'content' => $content,
+            'reload' => $reload,
+        ], true, 180);
+
+        return is_array($data) ? $data : [];
+    }
+
+    /**
+     * 读取服务日志尾部。
+     *
+     * @return array{name:string,type:string,label:string,file:string,content:string}
+     */
+    public function serviceLog(string $name, string $type = '', int $lines = 200): array
+    {
+        $data = $this->request('/host/v1/service/log', [
+            'name' => $name,
+            'type' => $type,
+            'lines' => max(20, min(2000, $lines)),
+        ]);
+
+        return [
+            'name' => (string) ($data['name'] ?? $name),
+            'type' => (string) ($data['type'] ?? $type),
+            'label' => (string) ($data['label'] ?? ''),
+            'file' => (string) ($data['file'] ?? ''),
+            'content' => (string) ($data['content'] ?? ''),
+        ];
+    }
+
+    /**
+     * 服务负载/运行指标。
+     *
+     * @return array<string,mixed>
+     */
+    public function serviceLoad(string $name): array
+    {
+        $data = $this->request('/host/v1/service/load', ['name' => $name]);
+
+        return is_array($data) ? $data : [];
+    }
+
     public function sitesPath(): ?string
     {
         $path = $this->request('/host/v1/sites-path');
@@ -601,10 +683,10 @@ class VhostApiClient
      * @param array<string,mixed> $params
      * @return array{filename:string,body:string,content_type:string}
      */
-    private function downloadRaw(string $path, array $params = []): array
+    private function downloadRaw(string $path, array $params = [], ?int $timeout = null): array
     {
         $url = $this->baseUrl . $path;
-        $response = Http::timeout($this->timeout)
+        $response = Http::timeout($timeout ?? $this->timeout)
             ->withHeaders(['X-Api-Key' => $this->apiKey])
             ->withoutVerifying()
             ->get($url, $params);
@@ -785,9 +867,102 @@ class VhostApiClient
         $this->request('/host/v1/database/delete', ['id' => $recordId], true);
     }
 
-    public function backupDatabase(int $recordId): void
+    /**
+     * 立即备份数据库（面板 mysqldump 到面板备份目录）。
+     *
+     * @return array<string,mixed> 备份记录（id / name / size / db）
+     */
+    public function backupDatabase(int $recordId): array
     {
-        $this->request('/host/v1/database/backup', ['id' => $recordId], true);
+        $data = $this->request('/host/v1/database/backup', ['id' => $recordId], true, 900);
+
+        return is_array($data) ? $data : [];
+    }
+
+    /**
+     * 备份列表（recordId=0 时返回全部数据库备份）。
+     *
+     * @return array{items:array<int,array<string,mixed>>,dir:string}
+     */
+    public function databaseBackups(int $recordId = 0): array
+    {
+        $data = $this->request('/host/v1/database/backups', ['id' => $recordId]);
+
+        return [
+            'items' => is_array($data['items'] ?? null) ? array_values($data['items']) : [],
+            'dir' => (string) ($data['dir'] ?? ''),
+        ];
+    }
+
+    /**
+     * 下载备份文件（二进制流）。
+     *
+     * @return array{filename:string,body:string,content_type:string}
+     */
+    public function downloadDatabaseBackup(int $backupId, ?int $timeout = null): array
+    {
+        return $this->downloadRaw('/host/v1/database/backup/download', ['id' => $backupId], $timeout ?? 900);
+    }
+
+    public function deleteDatabaseBackup(int $backupId): void
+    {
+        $this->request('/host/v1/database/backup/delete', ['id' => $backupId], true);
+    }
+
+    /**
+     * 用已有备份恢复数据库（面板 mysql 客户端读备份文件）。
+     *
+     * @return array<string,mixed>
+     */
+    public function restoreDatabaseBackup(int $backupId): array
+    {
+        $data = $this->request('/host/v1/database/backup/restore', ['id' => $backupId], true, 1800, 0);
+
+        return is_array($data) ? $data : [];
+    }
+
+    /**
+     * 导入本地 SQL 文件到指定数据库（multipart，面板直接喂给 mysql 客户端）。
+     *
+     * @return array<string,mixed>
+     */
+    public function importDatabase(int $recordId, string $localPath): array
+    {
+        if (! is_file($localPath)) {
+            throw new VhostApiException('待导入的 SQL 文件不存在：' . $localPath, 'ImportDatabase');
+        }
+        $url = $this->baseUrl . '/host/v1/database/import?id=' . $recordId;
+        $filename = basename($localPath);
+        $lastError = '未知错误';
+
+        for ($attempt = 0; $attempt <= $this->retry; $attempt++) {
+            try {
+                $response = Http::timeout(1800)
+                    ->withHeaders(['X-Api-Key' => $this->apiKey, 'Accept' => 'application/json'])
+                    ->withoutVerifying()
+                    ->attach('sql', (string) file_get_contents($localPath), $filename)
+                    ->post($url);
+
+                if (! $response->successful()) {
+                    throw new VhostApiException('导入失败：HTTP ' . $response->status(), 'ImportDatabase');
+                }
+                $json = $response->json();
+                if (! is_array($json)) {
+                    throw new VhostApiException('导入返回格式异常', 'ImportDatabase');
+                }
+                if (empty($json['ok'])) {
+                    throw new VhostApiException((string) ($json['message'] ?? '导入失败'), 'ImportDatabase');
+                }
+
+                return is_array($json['data'] ?? null) ? $json['data'] : [];
+            } catch (VhostApiException $e) {
+                throw $e;
+            } catch (Throwable $e) {
+                $lastError = $e->getMessage();
+            }
+        }
+
+        throw new VhostApiException('SQL 导入失败：' . $lastError, 'ImportDatabase');
     }
 
     /**

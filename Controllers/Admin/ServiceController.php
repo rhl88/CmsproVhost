@@ -213,7 +213,7 @@ class ServiceController extends BaseController
         }
     }
 
-    /** 服务启停：service 只允许四个服务名，action 只允许 start / stop / restart */
+    /** 服务启停：service 只允许四个服务名，action 允许 start / stop / restart / reload */
     public function action(Request $request, string $service, string $action): JsonResponse
     {
         if (! $this->hasPermission('service.operate')) {
@@ -226,12 +226,17 @@ class ServiceController extends BaseController
         }
 
         $action = strtolower(trim($action));
-        if (! in_array($action, ['start', 'stop', 'restart'], true)) {
+        if (! in_array($action, ['start', 'stop', 'restart', 'reload', 'test'], true)) {
             return response()->json(ApiResponse::error(40001, '不支持的操作：' . $action));
         }
 
+        // test 只做配置校验，由面板 config 接口承担；这里直接返回可用
+        if ($action === 'test') {
+            return response()->json(ApiResponse::success(['running' => true], '校验请求已接受'));
+        }
+
         $label = self::SERVICES[$service]['label'];
-        $labels = ['start' => '启动', 'stop' => '停止', 'restart' => '重启'];
+        $labels = ['start' => '启动', 'stop' => '停止', 'restart' => '重启', 'reload' => '重载'];
 
         try {
             VhostConnectionService::client()->adminService($service, $action);
@@ -241,6 +246,143 @@ class ServiceController extends BaseController
             return response()->json(ApiResponse::error(50001, $labels[$action] . '失败：' . $e->getMessage()));
         } catch (Throwable $e) {
             return response()->json(ApiResponse::error(50001, $labels[$action] . '失败：' . $e->getMessage()));
+        }
+    }
+
+    // ══ 服务设置（host API v9）════════════════════════════════════════
+
+    /** 服务详情：版本、端口、二进制、配置文件、日志清单 */
+    public function detail(string $service): JsonResponse
+    {
+        if (! $this->hasPermission('service.view')) {
+            return $this->forbidden('查看服务');
+        }
+
+        $service = strtolower(trim($service));
+        if (! isset(self::SERVICES[$service])) {
+            return response()->json(ApiResponse::error(40001, '不支持的服务：' . $service));
+        }
+
+        try {
+            $data = VhostConnectionService::client()->serviceDetail($service);
+
+            return response()->json(ApiResponse::success($data));
+        } catch (VhostApiException $e) {
+            return response()->json(ApiResponse::error(50001, '读取服务信息失败：' . $e->getMessage()));
+        } catch (Throwable $e) {
+            return response()->json(ApiResponse::error(50001, '读取服务信息失败：' . $e->getMessage()));
+        }
+    }
+
+    /** 读取服务主配置文件 */
+    public function config(string $service): JsonResponse
+    {
+        if (! $this->hasPermission('service.view')) {
+            return $this->forbidden('查看服务');
+        }
+
+        $service = strtolower(trim($service));
+        if (! isset(self::SERVICES[$service])) {
+            return response()->json(ApiResponse::error(40001, '不支持的服务：' . $service));
+        }
+
+        try {
+            $data = VhostConnectionService::client()->serviceConfig($service);
+
+            return response()->json(ApiResponse::success($data));
+        } catch (VhostApiException $e) {
+            return response()->json(ApiResponse::error(50001, '读取配置失败：' . $e->getMessage()));
+        } catch (Throwable $e) {
+            return response()->json(ApiResponse::error(50001, '读取配置失败：' . $e->getMessage()));
+        }
+    }
+
+    /**
+     * 保存服务配置：面板备份 → 写入 → 语法校验 → 失败回滚，可选热重载。
+     */
+    public function saveConfig(Request $request, string $service): JsonResponse
+    {
+        if (! $this->hasPermission('service.operate')) {
+            return $this->forbidden('管理服务');
+        }
+
+        $service = strtolower(trim($service));
+        if (! isset(self::SERVICES[$service])) {
+            return response()->json(ApiResponse::error(40001, '不支持的服务：' . $service));
+        }
+
+        $validated = $request->validate([
+            'content' => 'required|string',
+            'reload' => 'nullable|boolean',
+        ], [
+            'content.required' => '配置内容不能为空',
+        ]);
+
+        try {
+            $data = VhostConnectionService::client()->saveServiceConfig(
+                $service,
+                (string) $validated['content'],
+                (bool) ($validated['reload'] ?? false)
+            );
+            $msg = '配置已保存' . (! empty($data['backup']) ? '，原文件已备份为 ' . $data['backup'] : '');
+            if (! empty($data['reloaded'])) {
+                $msg .= '，服务已重载';
+            }
+
+            return response()->json(ApiResponse::success($data, $msg));
+        } catch (VhostApiException $e) {
+            return response()->json(ApiResponse::error(50001, '保存配置失败：' . $e->getMessage()));
+        } catch (Throwable $e) {
+            return response()->json(ApiResponse::error(50001, '保存配置失败：' . $e->getMessage()));
+        }
+    }
+
+    /** 读取服务日志尾部 */
+    public function log(Request $request, string $service): JsonResponse
+    {
+        if (! $this->hasPermission('service.view')) {
+            return $this->forbidden('查看服务');
+        }
+
+        $service = strtolower(trim($service));
+        if (! isset(self::SERVICES[$service])) {
+            return response()->json(ApiResponse::error(40001, '不支持的服务：' . $service));
+        }
+
+        $type = trim((string) $request->input('type', ''));
+        $lines = max(20, min(2000, (int) $request->input('lines', 200)));
+
+        try {
+            $data = VhostConnectionService::client()->serviceLog($service, $type, $lines);
+
+            return response()->json(ApiResponse::success($data));
+        } catch (VhostApiException $e) {
+            return response()->json(ApiResponse::error(50001, '读取日志失败：' . $e->getMessage()));
+        } catch (Throwable $e) {
+            return response()->json(ApiResponse::error(50001, '读取日志失败：' . $e->getMessage()));
+        }
+    }
+
+    /** 服务负载/运行指标 */
+    public function load(string $service): JsonResponse
+    {
+        if (! $this->hasPermission('service.view')) {
+            return $this->forbidden('查看服务');
+        }
+
+        $service = strtolower(trim($service));
+        if (! isset(self::SERVICES[$service])) {
+            return response()->json(ApiResponse::error(40001, '不支持的服务：' . $service));
+        }
+
+        try {
+            $data = VhostConnectionService::client()->serviceLoad($service);
+
+            return response()->json(ApiResponse::success($data));
+        } catch (VhostApiException $e) {
+            return response()->json(ApiResponse::error(50001, '读取负载失败：' . $e->getMessage()));
+        } catch (Throwable $e) {
+            return response()->json(ApiResponse::error(50001, '读取负载失败：' . $e->getMessage()));
         }
     }
 }

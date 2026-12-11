@@ -100,6 +100,105 @@ class VhostServiceAdminTest extends VhostTestCase
         $this->fakePanel();
 
         $this->postJson(self::BASE . '/api/services/tomcat/start', [])->assertNotFound();
-        $this->postJson(self::BASE . '/api/services/nginx/reload', [])->assertNotFound();
+        $this->postJson(self::BASE . '/api/services/nginx/explode', [])->assertNotFound();
+    }
+
+    public function test_page_contains_service_settings_dialog(): void
+    {
+        $this->actingAdmin();
+        $this->fakePanel();
+
+        $this->get(self::BASE . '/services')
+            ->assertOk()
+            ->assertSee('data-config')
+            ->assertSee('openSettings')
+            ->assertSee('set-tabs')
+            ->assertSee('loadConfig');
+    }
+
+    public function test_detail_config_log_and_load_proxy_to_panel(): void
+    {
+        $this->actingAdmin();
+        Http::fake(function (Request $request) {
+            $url = $request->url();
+            if (str_contains($url, '/host/v1/service/detail')) {
+                return Http::response(['ok' => true, 'data' => [
+                    'name' => 'nginx', 'label' => 'Nginx', 'running' => true,
+                    'port' => 80, 'config_file' => '/opt/cmspro/conf/nginx.conf',
+                    'logs' => [['key' => 'error', 'label' => '错误日志', 'path' => '/opt/cmspro/logs/nginx-error.log', 'exists' => true]],
+                ]]);
+            }
+            if (str_contains($url, '/host/v1/service/config')) {
+                return Http::response(['ok' => true, 'data' => [
+                    'name' => 'nginx', 'file' => '/opt/cmspro/conf/nginx.conf',
+                    'content' => "worker_processes 2;\n", 'mtime' => '2026-12-11 10:00:00',
+                ]]);
+            }
+            if (str_contains($url, '/host/v1/service/log')) {
+                return Http::response(['ok' => true, 'data' => [
+                    'name' => 'nginx', 'type' => 'error', 'label' => '错误日志',
+                    'file' => '/opt/cmspro/logs/nginx-error.log', 'content' => "2026/12/11 error\n",
+                ]]);
+            }
+            if (str_contains($url, '/host/v1/service/load')) {
+                return Http::response(['ok' => true, 'data' => [
+                    'name' => 'nginx', 'running' => true, 'processes' => 2, 'memory_mb' => 18,
+                ]]);
+            }
+
+            return Http::response(['ok' => true, 'data' => true]);
+        });
+
+        $this->getJson(self::BASE . '/api/services/nginx/detail')
+            ->assertOk()
+            ->assertJsonPath('data.label', 'Nginx')
+            ->assertJsonPath('data.port', 80);
+
+        $this->getJson(self::BASE . '/api/services/nginx/config')
+            ->assertOk()
+            ->assertJsonPath('data.content', "worker_processes 2;\n");
+
+        $this->getJson(self::BASE . '/api/services/nginx/log?type=error&lines=100')
+            ->assertOk()
+            ->assertJsonPath('data.label', '错误日志');
+
+        $this->getJson(self::BASE . '/api/services/nginx/load')
+            ->assertOk()
+            ->assertJsonPath('data.processes', 2);
+    }
+
+    public function test_save_config_posts_content_and_reload_flag(): void
+    {
+        $this->actingAdmin();
+        Http::fake(fn () => Http::response(['ok' => true, 'data' => [
+            'name' => 'nginx', 'file' => '/opt/cmspro/conf/nginx.conf',
+            'backup' => 'nginx.conf.bak-20261211120000', 'reloaded' => true,
+        ]]));
+
+        $this->postJson(self::BASE . '/api/services/nginx/config', [
+            'content' => "worker_processes 4;\n",
+            'reload' => 1,
+        ])->assertOk()
+            ->assertJsonPath('code', 0)
+            ->assertJsonPath('data.reloaded', true);
+
+        Http::assertSent(fn (Request $request) => str_contains($request->url(), '/host/v1/service/config')
+            && $request->method() === 'POST'
+            && $request['content'] === 'worker_processes 4;'
+            && $request['reload'] === true);
+    }
+
+    public function test_reload_action_is_now_allowed(): void
+    {
+        $this->actingAdmin();
+        $this->fakePanel();
+
+        $this->postJson(self::BASE . '/api/services/nginx/reload', [])
+            ->assertOk()
+            ->assertJsonPath('code', 0);
+
+        Http::assertSent(fn (Request $request) => str_contains($request->url(), '/host/v1/service/admin')
+            && $request['name'] === 'nginx'
+            && $request['type'] === 'reload');
     }
 }

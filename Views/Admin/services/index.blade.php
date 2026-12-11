@@ -159,6 +159,35 @@
         .svc-meta-bar .btn-mini { height: 24px; line-height: 22px; padding: 0 10px; font-size: 12px; border-radius: 4px; }
         .svc-meta-bar .btn-mini.upd { background: #ff7d00; border-color: #ff7d00; color: #fff; }
 
+        /* ── 服务设置弹层 ── */
+        .set-wrap { padding: 0 18px 14px; }
+        .set-tabs { margin: 0; }
+        .set-tabs .layui-tab-title { border-bottom: 1px solid var(--svc-line); }
+        .set-tabs .layui-tab-title li { font-size: 13px; color: var(--svc-sub); }
+        .set-tabs .layui-tab-title li.layui-this { color: var(--svc-primary); font-weight: 600; }
+        .set-pane { padding-top: 14px; }
+        .set-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 16px; }
+        .set-item { border: 1px solid var(--svc-line); border-radius: 8px; padding: 10px 12px; background: #fafbfc; min-width: 0; }
+        .set-item .k { font-size: 12px; color: var(--svc-sub); }
+        .set-item .v { margin-top: 5px; font-size: 13px; color: var(--svc-text); word-break: break-all; font-family: Consolas, Monaco, monospace; }
+        .set-bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+        .set-bar .layui-btn { height: 32px; line-height: 32px; border-radius: 6px; padding: 0 12px; font-size: 12px; }
+        .set-bar .layui-input { height: 32px; border-radius: 6px; }
+        .set-file { font-size: 12px; color: var(--svc-sub); font-family: Consolas, Monaco, monospace; word-break: break-all; }
+        .set-editor { width: 100%; height: 322px; resize: vertical; border: 1px solid #e5e6eb; border-radius: 8px; padding: 10px 12px; font-family: Consolas, Monaco, monospace; font-size: 12px; line-height: 1.7; background: #fbfcfd; color: #1f2329; box-sizing: border-box; }
+        .set-editor:focus { border-color: var(--svc-primary); outline: none; }
+        .set-log { height: 300px; overflow: auto; margin: 0; background: #0f1419; color: #d7dde5; border-radius: 8px; padding: 12px 14px; font-family: Consolas, Monaco, monospace; font-size: 12px; line-height: 1.7; white-space: pre-wrap; word-break: break-all; }
+        .set-note { font-size: 12px; color: var(--svc-sub); line-height: 1.8; margin-top: 10px; }
+        .set-load { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+        .set-load .cell { border: 1px solid var(--svc-line); border-radius: 8px; padding: 12px 14px; background: #fff; min-width: 0; }
+        .set-load .cell .k { font-size: 12px; color: var(--svc-sub); }
+        .set-load .cell .v { margin-top: 6px; font-size: 18px; font-weight: 600; color: var(--svc-text); word-break: break-all; }
+        .set-load .cell .v small { font-size: 12px; font-weight: 400; color: var(--svc-sub); margin-left: 4px; }
+        .set-empty { padding: 28px 0; text-align: center; color: var(--svc-sub); font-size: 13px; }
+        @media (max-width: 768px) {
+            .set-grid, .set-load { grid-template-columns: 1fr; }
+        }
+
         /* ── 版本更新弹层（layer type 1） ── */
         .upd-ver { display: flex; align-items: center; gap: 10px; margin: 4px 0 14px; }
         .upd-ver .box { flex: 1; min-width: 0; padding: 9px 12px; border: 1px solid #e5e6eb; border-radius: 6px; background: #f7f8fa; font-size: 12px; color: var(--svc-sub); }
@@ -234,8 +263,8 @@
 <script src="{{ asset('CmsProUi/component/layui/layui.js') }}"></script>
 <script src="{{ asset('CmsProUi/component/pear/pear.js') }}"></script>
 <script>
-layui.use(['layer', 'jquery'], function () {
-    var layer = layui.layer, $ = layui.jquery;
+layui.use(['layer', 'jquery', 'element'], function () {
+    var layer = layui.layer, $ = layui.jquery, element = layui.element;
     var API = '/admin/cmspro/vhost/api/services';
     var busy = false;
     var services = [];
@@ -308,7 +337,7 @@ layui.use(['layer', 'jquery'], function () {
 
     function actions(s) {
         var dis = offline ? ' layui-btn-disabled' : '';
-        var html = '';
+        var html = '<button type="button" class="layui-btn layui-btn-sm layui-btn-primary' + dis + '" data-config="' + esc(s.key) + '" data-permission="cmspro.vhost.service.view"><i class="fa fa-cogs"></i>设置</button>';
         var it = updates.components[s.key];
         if (it && it.hasUpdate && it.latest) {
             html += '<button type="button" class="layui-btn layui-btn-sm btn-update' + dis + '" data-update-key="' + esc(s.key) + '" data-permission="cmspro.vhost.service.operate"><i class="fa fa-arrow-circle-up"></i>更新到 v' + esc(it.latest) + '</button>';
@@ -354,6 +383,14 @@ layui.use(['layer', 'jquery'], function () {
     }
 
     function bindActions() {
+        $('#svcGrid').off('click', '[data-config]').on('click', '[data-config]', function () {
+            if ($(this).hasClass('layui-btn-disabled')) { return; }
+            var key = $(this).data('config');
+            var svc = null;
+            $.each(services, function (_, s) { if (s.key === key) { svc = s; } });
+            if (svc) { openSettings(svc); }
+        });
+
         $('#svcGrid').off('click', '[data-svc]').on('click', '[data-svc]', function () {
             if ($(this).hasClass('layui-btn-disabled')) { return; }
             var svc = $(this).data('svc');
@@ -388,6 +425,239 @@ layui.use(['layer', 'jquery'], function () {
             } else {
                 run();
             }
+        });
+    }
+
+    // ══ 服务设置弹层 ══
+    var setSvc = null;
+    var setDetail = null;
+    var setLogLoaded = false;
+
+    function openSettings(s) {
+        setSvc = s;
+        setDetail = null;
+        setLogLoaded = false;
+
+        var html = ''
+            + '<div class="set-wrap">'
+            + '<div class="layui-tab layui-tab-brief set-tabs">'
+            + '<ul class="layui-tab-title">'
+            + '<li class="layui-this" lay-id="info">服务</li>'
+            + '<li lay-id="config">配置文件</li>'
+            + '<li lay-id="log">日志</li>'
+            + '<li lay-id="load">负载</li>'
+            + '</ul>'
+            + '<div class="layui-tab-content">'
+            + '<div class="layui-tab-item layui-show"><div class="set-pane" id="setInfo"><div class="set-empty">加载中…</div></div></div>'
+            + '<div class="layui-tab-item"><div class="set-pane">'
+            + '  <div class="set-bar"><span class="set-file" id="cfgFile">—</span><span style="flex:1"></span>'
+            + '    <button type="button" class="layui-btn layui-btn-primary" id="cfgReload"><i class="fa fa-refresh"></i> 重新读取</button>'
+            + '    <button type="button" class="layui-btn layui-btn-primary" id="cfgSave" data-permission="cmspro.vhost.service.operate"><i class="fa fa-save"></i> 仅保存</button>'
+            + '    <button type="button" class="layui-btn" id="cfgSaveReload" data-permission="cmspro.vhost.service.operate"><i class="fa fa-check"></i> 保存并重载</button>'
+            + '  </div>'
+            + '  <textarea class="set-editor" id="cfgContent" spellcheck="false" placeholder="读取中…"></textarea>'
+            + '  <div class="set-note">保存前面板会自动备份原文件；Nginx / PHP / MySQL 会先做语法校验，校验失败立即回滚，不会把坏配置留在盘上。</div>'
+            + '</div></div>'
+            + '<div class="layui-tab-item"><div class="set-pane">'
+            + '  <div class="set-bar">'
+            + '    <select id="logType" class="layui-input" style="width:190px;"></select>'
+            + '    <input id="logLines" class="layui-input" style="width:90px;" value="200" title="显示行数">'
+            + '    <button type="button" class="layui-btn layui-btn-primary" id="logRefresh"><i class="fa fa-refresh"></i> 刷新</button>'
+            + '    <span class="set-file" id="logFile"></span>'
+            + '  </div>'
+            + '  <pre class="set-log" id="logBox">切换到本页后自动加载…</pre>'
+            + '</div></div>'
+            + '<div class="layui-tab-item"><div class="set-pane">'
+            + '  <div class="set-bar"><button type="button" class="layui-btn layui-btn-primary" id="loadRefresh"><i class="fa fa-refresh"></i> 刷新</button>'
+            + '  <span class="set-file" id="loadTime"></span></div>'
+            + '  <div id="loadBox"><div class="set-empty">加载中…</div></div>'
+            + '</div></div>'
+            + '</div></div></div>';
+
+        layer.open({
+            type: 1,
+            title: '服务设置 · ' + esc(s.label),
+            area: ['960px', '660px'],
+            maxmin: true,
+            shadeClose: false,
+            content: html,
+            success: function (layero) {
+                layero.find('.set-tabs .layui-tab-title li').on('click', function () {
+                    var id = $(this).attr('lay-id');
+                    if (id === 'config') { loadConfig(); }
+                    if (id === 'log' && !setLogLoaded) { setLogLoaded = true; loadLog(); }
+                    if (id === 'load') { loadLoad(); }
+                });
+                layero.find('#cfgReload').on('click', loadConfig);
+                layero.find('#cfgSave').on('click', function () { saveConfig(false); });
+                layero.find('#cfgSaveReload').on('click', function () { saveConfig(true); });
+                layero.find('#logRefresh').on('click', loadLog);
+                layero.find('#loadRefresh').on('click', loadLoad);
+                loadDetail();
+                loadConfig();
+                setTimeout(hidePermButtons, 50);
+            },
+            end: function () { setSvc = null; setDetail = null; }
+        });
+    }
+
+    function loadDetail() {
+        $.get(API + '/' + setSvc.key + '/detail', function (res) {
+            if (!res || res.code !== 0) {
+                $('#setInfo').html('<div class="set-empty" style="color:#f53f3f;">' + esc((res && res.message) || '读取服务信息失败') + '</div>');
+                return;
+            }
+            setDetail = res.data || {};
+            var d = setDetail;
+            var rows = [
+                ['运行状态', d.running ? '运行中' : '已停止'],
+                ['版本', d.version || '未探测'],
+                ['端口', d.port ? String(d.port) : '—'],
+                ['二进制', d.bin || '—'],
+                ['配置文件', d.config_file || '—'],
+                ['数据目录', d.data_dir || '—']
+            ];
+            var html = '<div class="set-grid">';
+            rows.forEach(function (r) {
+                html += '<div class="set-item"><div class="k">' + esc(r[0]) + '</div><div class="v">' + esc(r[1]) + '</div></div>';
+            });
+            html += '</div>';
+
+            var logs = Array.isArray(d.logs) ? d.logs : [];
+            if (logs.length) {
+                html += '<div class="set-note" style="margin-top:14px;">日志文件</div><div class="set-grid">';
+                logs.forEach(function (l) {
+                    html += '<div class="set-item"><div class="k">' + esc(l.label || l.key) + (l.exists ? '' : ' · 尚未生成') + '</div><div class="v">' + esc(l.path || '') + '</div></div>';
+                });
+                html += '</div>';
+                var opts = '';
+                logs.forEach(function (l) { opts += '<option value="' + esc(l.key) + '">' + esc(l.label || l.key) + '</option>'; });
+                $('#logType').html(opts);
+            }
+            $('#setInfo').html(html);
+        }).fail(function (xhr) {
+            $('#setInfo').html('<div class="set-empty" style="color:#f53f3f;">' + esc((xhr.responseJSON && xhr.responseJSON.message) || '读取服务信息失败') + '</div>');
+        });
+    }
+
+    function loadConfig() {
+        if (!setSvc) { return; }
+        $('#cfgContent').val('').attr('placeholder', '读取中…');
+        $('#cfgFile').text('—');
+        $.get(API + '/' + setSvc.key + '/config', function (res) {
+            if (res && res.code === 0) {
+                var d = res.data || {};
+                $('#cfgContent').val(d.content || '');
+                $('#cfgFile').text((d.file || '') + (d.mtime ? ' · ' + d.mtime : ''));
+            } else {
+                $('#cfgContent').val('').attr('placeholder', (res && res.message) || '读取配置失败');
+                layer.msg((res && res.message) || '读取配置失败', { icon: 2, time: 3500 });
+            }
+        }).fail(function (xhr) {
+            var msg = (xhr.responseJSON && xhr.responseJSON.message) || '读取配置失败';
+            $('#cfgContent').val('').attr('placeholder', msg);
+            layer.msg(msg, { icon: 2, time: 3500 });
+        });
+    }
+
+    function saveConfig(reload) {
+        if (!setSvc) { return; }
+        var content = $('#cfgContent').val();
+        if (!content || !String(content).trim()) {
+            layer.msg('配置内容不能为空', { icon: 2 });
+            return;
+        }
+        var tip = reload
+            ? '保存后会立即重载「' + esc(setSvc.label) + '」，相关站点可能短暂中断，确定继续？'
+            : '确定保存「' + esc(setSvc.label) + '」的配置文件？';
+        layer.confirm(tip, { icon: 3, title: '保存配置', btn: ['确定', '取消'] }, function (i) {
+            layer.close(i);
+            var load = layer.msg(reload ? '正在保存并重载…' : '正在保存…', { icon: 16, time: 0, shade: 0.1 });
+            $.post(API + '/' + setSvc.key + '/config', { content: content, reload: reload ? 1 : 0 }, function (res) {
+                layer.close(load);
+                if (res && res.code === 0) {
+                    layer.msg((res.message) || '配置已保存', { icon: 1, time: 2500 });
+                    loadConfig();
+                    loadDetail();
+                } else {
+                    layer.msg((res && res.message) || '保存失败', { icon: 2, time: 6000 });
+                }
+            }).fail(function (xhr) {
+                layer.close(load);
+                layer.msg((xhr.responseJSON && xhr.responseJSON.message) || '保存失败', { icon: 2, time: 6000 });
+            });
+        });
+    }
+
+    function loadLog() {
+        if (!setSvc) { return; }
+        var type = $('#logType').val() || '';
+        var lines = parseInt($('#logLines').val(), 10) || 200;
+        $('#logBox').text('加载中…');
+        $.get(API + '/' + setSvc.key + '/log', { type: type, lines: lines }, function (res) {
+            if (res && res.code === 0) {
+                var d = res.data || {};
+                $('#logFile').text(d.file || '');
+                $('#logBox').text(d.content || '（空）');
+                var box = $('#logBox')[0];
+                if (box) { box.scrollTop = box.scrollHeight; }
+            } else {
+                $('#logFile').text('');
+                $('#logBox').text((res && res.message) || '读取日志失败');
+            }
+        }).fail(function (xhr) {
+            $('#logBox').text((xhr.responseJSON && xhr.responseJSON.message) || '读取日志失败');
+        });
+    }
+
+    function fmtMetric(key, val) {
+        if (val === null || val === undefined || val === '') { return '—'; }
+        var n = Number(val);
+        if (key === 'memory_mb') { return isFinite(n) ? n + ' <small>MB</small>' : esc(val); }
+        if (key === 'Uptime' || key === 'uptime_in_seconds') {
+            if (!isFinite(n)) { return esc(val); }
+            var d = Math.floor(n / 86400), h = Math.floor(n % 86400 / 3600), m = Math.floor(n % 3600 / 60);
+            return (d ? d + ' 天 ' : '') + (h || d ? h + ' 小时 ' : '') + m + ' 分钟';
+        }
+        if (key === 'Bytes_received' || key === 'Bytes_sent') {
+            if (!isFinite(n)) { return esc(val); }
+            if (n < 1048576) { return (n / 1024).toFixed(1) + ' <small>KB</small>'; }
+            if (n < 1073741824) { return (n / 1048576).toFixed(1) + ' <small>MB</small>'; }
+            return (n / 1073741824).toFixed(2) + ' <small>GB</small>';
+        }
+        if (isFinite(n) && String(val).trim() !== '') { return n.toLocaleString(); }
+        return esc(val);
+    }
+
+    function loadLoad() {
+        if (!setSvc) { return; }
+        $('#loadBox').html('<div class="set-empty">加载中…</div>');
+        $.get(API + '/' + setSvc.key + '/load', function (res) {
+            if (!res || res.code !== 0) {
+                $('#loadBox').html('<div class="set-empty" style="color:#f53f3f;">' + esc((res && res.message) || '读取负载失败') + '</div>');
+                return;
+            }
+            var d = res.data || {};
+            var html = '<div class="set-load">';
+            html += '<div class="cell"><div class="k">运行状态</div><div class="v">' + (d.running ? '运行中' : '已停止') + '</div></div>';
+            if (d.processes !== undefined) {
+                html += '<div class="cell"><div class="k">进程数</div><div class="v">' + esc(d.processes) + '</div></div>';
+            }
+            if (d.memory_mb !== undefined) {
+                html += '<div class="cell"><div class="k">内存占用</div><div class="v">' + fmtMetric('memory_mb', d.memory_mb) + '</div></div>';
+            }
+            var st = d.status || {};
+            Object.keys(st).forEach(function (k) {
+                html += '<div class="cell"><div class="k">' + esc(k) + '</div><div class="v">' + fmtMetric(k, st[k]) + '</div></div>';
+            });
+            html += '</div>';
+            if (d.note) {
+                html += '<div class="set-note">' + esc(d.note) + '</div>';
+            }
+            $('#loadBox').html(html);
+            $('#loadTime').text(d.collected || '');
+        }).fail(function (xhr) {
+            $('#loadBox').html('<div class="set-empty" style="color:#f53f3f;">' + esc((xhr.responseJSON && xhr.responseJSON.message) || '读取负载失败') + '</div>');
         });
     }
 

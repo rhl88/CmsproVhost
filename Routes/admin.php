@@ -75,6 +75,11 @@ Route::get('/api/databases', [DatabaseController::class, 'list'])->name('databas
 Route::post('/api/databases', [DatabaseController::class, 'store'])->name('databases.store');
 Route::post('/api/databases/{id}/password', [DatabaseController::class, 'resetPassword'])->whereNumber('id')->name('databases.password');
 Route::post('/api/databases/{id}/backup', [DatabaseController::class, 'backup'])->whereNumber('id')->name('databases.backup');
+Route::get('/api/databases/{id}/backups', [DatabaseController::class, 'backups'])->whereNumber('id')->name('databases.backups');
+Route::get('/api/database-backups/{backup}/download', [DatabaseController::class, 'downloadBackup'])->whereNumber('backup')->name('databases.backups.download');
+Route::post('/api/database-backups/{backup}/delete', [DatabaseController::class, 'deleteBackup'])->whereNumber('backup')->name('databases.backups.delete');
+Route::post('/api/database-backups/{backup}/restore', [DatabaseController::class, 'restoreBackup'])->whereNumber('backup')->name('databases.backups.restore');
+Route::post('/api/databases/{id}/import', [DatabaseController::class, 'importSql'])->whereNumber('id')->name('databases.import');
 Route::post('/api/databases/{id}/delete', [DatabaseController::class, 'destroy'])->whereNumber('id')->name('databases.delete');
 // MySQL root 账号：查看与重设密码（面板 host API 未开放时降级为提示）
 Route::get('/api/database-root', [DatabaseController::class, 'rootAccount'])->name('databases.root');
@@ -93,9 +98,24 @@ Route::post('/api/redis/{action}', [DatabaseController::class, 'redisAction'])
 // 服务管理（独立菜单入口：Nginx / PHP / MySQL / Redis，连接地址取面板地址）
 Route::get('/services', [ServiceController::class, 'index'])->name('services.index');
 Route::get('/api/services', [ServiceController::class, 'status'])->name('services.status');
+Route::get('/api/services/{service}/detail', [ServiceController::class, 'detail'])
+    ->whereIn('service', ['nginx', 'php', 'mysql', 'redis'])
+    ->name('services.detail');
+Route::get('/api/services/{service}/config', [ServiceController::class, 'config'])
+    ->whereIn('service', ['nginx', 'php', 'mysql', 'redis'])
+    ->name('services.config');
+Route::post('/api/services/{service}/config', [ServiceController::class, 'saveConfig'])
+    ->whereIn('service', ['nginx', 'php', 'mysql', 'redis'])
+    ->name('services.config.save');
+Route::get('/api/services/{service}/log', [ServiceController::class, 'log'])
+    ->whereIn('service', ['nginx', 'php', 'mysql', 'redis'])
+    ->name('services.log');
+Route::get('/api/services/{service}/load', [ServiceController::class, 'load'])
+    ->whereIn('service', ['nginx', 'php', 'mysql', 'redis'])
+    ->name('services.load');
 Route::post('/api/services/{service}/{action}', [ServiceController::class, 'action'])
     ->whereIn('service', ['nginx', 'php', 'mysql', 'redis'])
-    ->whereIn('action', ['start', 'stop', 'restart'])
+    ->whereIn('action', ['start', 'stop', 'restart', 'reload'])
     ->name('services.action');
 
 // 面板与环境组件版本更新（版本服务「面板维护」里启用的版本）

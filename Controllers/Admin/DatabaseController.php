@@ -138,14 +138,202 @@ class DatabaseController extends BaseController
             return response()->json(ApiResponse::error(40001, '数据库记录 ID 无效'));
         }
 
-        try {
-            VhostConnectionService::client()->backupDatabase($recordId);
+        @set_time_limit(0);
+        ignore_user_abort(true);
 
-            return response()->json(ApiResponse::success(null, '备份成功'));
+        try {
+            $data = VhostConnectionService::client()->backupDatabase($recordId);
+
+            return response()->json(ApiResponse::success([
+                'backup' => $data,
+            ], '备份成功' . (! empty($data['name']) ? '：' . $data['name'] : '')));
         } catch (VhostApiException $e) {
             return response()->json(ApiResponse::error(50001, '备份失败：' . $e->getMessage()));
         } catch (Throwable $e) {
             return response()->json(ApiResponse::error(50001, '备份失败：' . $e->getMessage()));
+        }
+    }
+
+    /** 备份列表：id 为数据库记录 ID，0 表示全部数据库备份 */
+    public function backups(string $id): JsonResponse
+    {
+        if (! $this->hasPermission('database.view')) {
+            return $this->forbidden('查看数据库');
+        }
+
+        try {
+            $data = VhostConnectionService::client()->databaseBackups(max(0, (int) $id));
+
+            return response()->json(ApiResponse::success($data));
+        } catch (VhostApiException $e) {
+            return response()->json(ApiResponse::error(50001, '读取备份列表失败：' . $e->getMessage()));
+        } catch (Throwable $e) {
+            return response()->json(ApiResponse::error(50001, '读取备份列表失败：' . $e->getMessage()));
+        }
+    }
+
+    /** 下载备份文件（由面板流式返回，本应用只做转发） */
+    public function downloadBackup(string $backup)
+    {
+        if (! $this->hasPermission('database.view')) {
+            return $this->forbidden('查看数据库');
+        }
+
+        $backupId = (int) $backup;
+        if ($backupId <= 0) {
+            return response()->json(ApiResponse::error(40001, '备份 ID 无效'));
+        }
+
+        @set_time_limit(0);
+
+        try {
+            $file = VhostConnectionService::client()->downloadDatabaseBackup($backupId);
+        } catch (VhostApiException $e) {
+            return response()->json(ApiResponse::error(50001, '下载备份失败：' . $e->getMessage()));
+        } catch (Throwable $e) {
+            return response()->json(ApiResponse::error(50001, '下载备份失败：' . $e->getMessage()));
+        }
+
+        $filename = (string) ($file['filename'] ?? '');
+        if ($filename === '' || $filename === 'download') {
+            $filename = 'db-backup-' . $backupId . '.sql';
+        }
+        $filename = basename(str_replace(['\\', '"'], ['/', ''], $filename));
+
+        return response($file['body'] ?? '', 200, [
+            'Content-Type' => 'application/octet-stream',
+            'Content-Disposition' => 'attachment; filename="' . $filename . '"',
+            'Content-Length' => (string) strlen((string) ($file['body'] ?? '')),
+            'Cache-Control' => 'no-store',
+        ]);
+    }
+
+    /** 删除备份（文件 + 记录） */
+    public function deleteBackup(string $backup): JsonResponse
+    {
+        if (! $this->hasPermission('database.operate')) {
+            return $this->forbidden('管理数据库');
+        }
+
+        $backupId = (int) $backup;
+        if ($backupId <= 0) {
+            return response()->json(ApiResponse::error(40001, '备份 ID 无效'));
+        }
+
+        try {
+            VhostConnectionService::client()->deleteDatabaseBackup($backupId);
+
+            return response()->json(ApiResponse::success(null, '备份已删除'));
+        } catch (VhostApiException $e) {
+            return response()->json(ApiResponse::error(50001, '删除备份失败：' . $e->getMessage()));
+        } catch (Throwable $e) {
+            return response()->json(ApiResponse::error(50001, '删除备份失败：' . $e->getMessage()));
+        }
+    }
+
+    /**
+     * 用备份恢复数据库。
+     *
+     * 恢复会覆盖现有表数据，前端必须二次确认；auto_backup=1 时先对同库再打一份备份。
+     */
+    public function restoreBackup(Request $request, string $backup): JsonResponse
+    {
+        if (! $this->hasPermission('database.operate')) {
+            return $this->forbidden('管理数据库');
+        }
+
+        $backupId = (int) $backup;
+        if ($backupId <= 0) {
+            return response()->json(ApiResponse::error(40001, '备份 ID 无效'));
+        }
+
+        $dbId = max(0, (int) $request->input('databaseid', 0));
+        $autoBackup = (bool) $request->input('auto_backup', true);
+        $auto = null;
+
+        @set_time_limit(0);
+        ignore_user_abort(true);
+
+        try {
+            $client = VhostConnectionService::client();
+
+            if ($autoBackup && $dbId > 0) {
+                try {
+                    $auto = $client->backupDatabase($dbId);
+                } catch (Throwable $e) {
+                    return response()->json(ApiResponse::error(50001, '恢复前的自动备份失败，已中止：' . $e->getMessage()));
+                }
+            }
+
+            $data = $client->restoreDatabaseBackup($backupId);
+
+            return response()->json(ApiResponse::success([
+                'restore' => $data,
+                'auto_backup' => $auto,
+            ], '数据库已恢复'));
+        } catch (VhostApiException $e) {
+            return response()->json(ApiResponse::error(50001, '恢复失败：' . $e->getMessage()));
+        } catch (Throwable $e) {
+            return response()->json(ApiResponse::error(50001, '恢复失败：' . $e->getMessage()));
+        }
+    }
+
+    /** 上传 SQL 文件并导入到指定数据库 */
+    public function importSql(Request $request, string $id): JsonResponse
+    {
+        if (! $this->hasPermission('database.operate')) {
+            return $this->forbidden('管理数据库');
+        }
+
+        $recordId = (int) $id;
+        if ($recordId <= 0) {
+            return response()->json(ApiResponse::error(40001, '数据库记录 ID 无效'));
+        }
+
+        $request->validate([
+            'sql' => 'required|file|max:102400',
+            'auto_backup' => 'nullable|boolean',
+        ], [
+            'sql.required' => '请选择要导入的 SQL 文件',
+            'sql.file' => '上传内容不是有效文件',
+            'sql.max' => 'SQL 文件不能超过 100MB',
+        ]);
+
+        $file = $request->file('sql');
+        if ($file === null || ! $file->isValid()) {
+            return response()->json(ApiResponse::error(40001, '文件上传失败，请重试'));
+        }
+        $ext = strtolower((string) $file->getClientOriginalExtension());
+        if (! in_array($ext, ['sql', 'txt'], true)) {
+            return response()->json(ApiResponse::error(40001, '只允许导入 .sql 文件'));
+        }
+
+        $auto = null;
+
+        @set_time_limit(0);
+        ignore_user_abort(true);
+
+        try {
+            $client = VhostConnectionService::client();
+
+            if ((bool) $request->input('auto_backup', true)) {
+                try {
+                    $auto = $client->backupDatabase($recordId);
+                } catch (Throwable $e) {
+                    return response()->json(ApiResponse::error(50001, '导入前的自动备份失败，已中止：' . $e->getMessage()));
+                }
+            }
+
+            $data = $client->importDatabase($recordId, (string) $file->getRealPath());
+
+            return response()->json(ApiResponse::success([
+                'import' => $data,
+                'auto_backup' => $auto,
+            ], 'SQL 已导入'));
+        } catch (VhostApiException $e) {
+            return response()->json(ApiResponse::error(50001, '导入失败：' . $e->getMessage()));
+        } catch (Throwable $e) {
+            return response()->json(ApiResponse::error(50001, '导入失败：' . $e->getMessage()));
         }
     }
 

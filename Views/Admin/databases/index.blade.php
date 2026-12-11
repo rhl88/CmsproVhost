@@ -39,6 +39,27 @@
         .db-pane-tips { font-size: 12px; color: #8a8f99; line-height: 1.9; padding: 0 18px 16px; }
         .db-pane-tips .fa { color: var(--db-primary); margin-right: 4px; }
 
+        /* ── 备份管理弹层 ── */
+        .bak-head { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; padding: 14px 18px 12px; border-bottom: 1px dashed var(--db-line); }
+        .bak-head .title { font-size: 13px; font-weight: 600; color: var(--db-text); }
+        .bak-head .title small { font-weight: 400; color: var(--db-sub); margin-left: 6px; }
+        .bak-head .ops { display: flex; gap: 8px; align-items: center; }
+        .bak-head .layui-btn { height: 32px; line-height: 32px; border-radius: 6px; padding: 0 12px; font-size: 12px; }
+        .bak-body { padding: 12px 18px 18px; }
+        .bak-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+        .bak-table th { text-align: left; color: var(--db-sub); font-weight: 500; padding: 8px 10px; border-bottom: 1px solid var(--db-line); background: #fafbfc; }
+        .bak-table td { padding: 9px 10px; border-bottom: 1px solid #f4f6f8; color: var(--db-text); vertical-align: middle; }
+        .bak-table tr:hover td { background: #fafcfc; }
+        .bak-name { font-family: Consolas, Monaco, monospace; color: var(--db-text); word-break: break-all; }
+        .bak-size { color: var(--db-sub); white-space: nowrap; }
+        .bak-ops a { margin-right: 8px; font-size: 12px; }
+        .bak-ops a.danger { color: #f53f3f; }
+        .bak-ops a.disabled { color: #c9cdd4; cursor: not-allowed; }
+        .bak-empty { padding: 36px 0; text-align: center; color: var(--db-sub); font-size: 13px; }
+        .bak-tip { margin-top: 12px; font-size: 12px; color: #8a8f99; line-height: 1.8; }
+        .bak-auto { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #4e5969; }
+        .bak-auto input { width: 14px; height: 14px; }
+
         /* ── 弹层内的字段块 ── */
         .pw-box { font-family: Consolas, Monaco, monospace; font-size: 13px; color: var(--db-text); background: #f7f9fb; border: 1px solid var(--db-line); border-radius: 6px; padding: 8px 10px; word-break: break-all; }
         .env-box { font-family: Consolas, Monaco, monospace; font-size: 12px; line-height: 1.8; color: #4e5969; background: #f7f9fb; border: 1px solid var(--db-line); border-radius: 6px; padding: 10px 12px; white-space: pre-wrap; word-break: break-all; }
@@ -128,7 +149,8 @@
                     </div>
                     <div class="db-pane-tips">
                         <i class="fa fa-info-circle"></i>
-                        库名、账号、密码来自面板数据库记录；「所属站点」为空表示该库未与站点关联。删除会同时 DROP 库与账号，不可恢复。
+                        库名、账号、密码来自面板数据库记录；「所属站点」为空表示该库未与站点关联。删除会同时 DROP 库与账号，不可恢复。<br>
+                        「备份」打开备份中心，可立即备份、下载、恢复、删除，以及上传 SQL 文件导入当前库。
                     </div>
                 </div>
 
@@ -278,7 +300,7 @@ layui.use(['table', 'form', 'layer', 'jquery', 'element'], function () {
         var d = obj.data || {};
         if (obj.event === 'detail') { openDetail(d); }
         if (obj.event === 'password') { openReset(d); }
-        if (obj.event === 'backup') { doBackup(d); }
+        if (obj.event === 'backup') { openBackups(d); }
         if (obj.event === 'del') { doDelete(d); }
     });
 
@@ -414,18 +436,202 @@ layui.use(['table', 'form', 'layer', 'jquery', 'element'], function () {
         });
     }
 
-    function doBackup(d) {
-        if (busy) { return; }
+    // ══ 备份管理 ══
+    var bakDb = null;
+
+    function fmtSize(n) {
+        n = Number(n || 0);
+        if (n < 1024) { return n + ' B'; }
+        if (n < 1048576) { return (n / 1024).toFixed(1) + ' KB'; }
+        if (n < 1073741824) { return (n / 1048576).toFixed(1) + ' MB'; }
+        return (n / 1073741824).toFixed(2) + ' GB';
+    }
+
+    function bakRowsHtml(items) {
+        if (!items.length) {
+            return '<div class="bak-empty"><i class="fa fa-inbox"></i><br>暂无备份，点右上角「立即备份」生成第一个备份</div>';
+        }
+        var html = '<table class="bak-table"><thead><tr>'
+            + '<th>备份文件</th><th style="width:90px;">大小</th><th style="width:152px;">备份时间</th>'
+            + '<th style="width:66px;">状态</th><th style="width:168px;">操作</th></tr></thead><tbody>';
+        items.forEach(function (it) {
+            var exists = it.exists !== false;
+            html += '<tr>'
+                + '<td><span class="bak-name">' + esc(it.name) + '</span></td>'
+                + '<td class="bak-size">' + fmtSize(it.size) + '</td>'
+                + '<td class="bak-size">' + esc(it.addtime || it.mtime || '') + '</td>'
+                + '<td>' + (exists ? '<span style="color:#00b42a;">正常</span>' : '<span style="color:#f53f3f;">已丢失</span>') + '</td>'
+                + '<td class="bak-ops">'
+                + (exists ? '<a href="javascript:;" data-bak="download" data-id="' + it.id + '">下载</a>' : '<a class="disabled">下载</a>')
+                + (exists ? '<a href="javascript:;" data-bak="restore" data-id="' + it.id + '">恢复</a>' : '<a class="disabled">恢复</a>')
+                + '<a href="javascript:;" class="danger" data-bak="delete" data-id="' + it.id + '">删除</a>'
+                + '</td></tr>';
+        });
+        return html + '</tbody></table>';
+    }
+
+    function openBackups(d) {
+        bakDb = d;
+        var html = ''
+            + '<div class="bak-head">'
+            + '  <div class="title">' + esc(d.name) + '<small>共 <span id="bakCount">0</span> 个备份</small></div>'
+            + '  <div class="ops">'
+            + '    <label class="bak-auto"><input type="checkbox" id="bakAuto" checked> 恢复/导入前自动备份</label>'
+            + '    <button type="button" class="layui-btn layui-btn-primary" id="bakRefresh"><i class="fa fa-refresh"></i> 刷新</button>'
+            + '    <button type="button" class="layui-btn layui-btn-primary" id="bakUploadBtn"><i class="fa fa-upload"></i> 导入 SQL</button>'
+            + '    <button type="button" class="layui-btn" id="bakNow"><i class="fa fa-database"></i> 立即备份</button>'
+            + '  </div>'
+            + '</div>'
+            + '<input type="file" id="bakFile" accept=".sql" style="display:none;">'
+            + '<div class="bak-body"><div id="bakList"><div class="bak-empty">加载中…</div></div>'
+            + '<div class="bak-tip">备份文件保存在面板备份目录。恢复与导入会覆盖当前库的表结构和数据，建议保留「恢复/导入前自动备份」。</div></div>';
+
+        layer.open({
+            type: 1,
+            title: '数据库备份 · ' + esc(d.name),
+            area: ['920px', '620px'],
+            maxmin: true,
+            shadeClose: false,
+            content: html,
+            success: function (layero) {
+                layero.find('#bakRefresh').on('click', loadBakList);
+                layero.find('#bakNow').on('click', doBackupNow);
+                layero.find('#bakUploadBtn').on('click', function () { layero.find('#bakFile').trigger('click'); });
+                layero.find('#bakFile').on('change', function () { doImportSql(this); });
+                layero.find('#bakList').on('click', 'a[data-bak]', function () {
+                    var act = $(this).data('bak');
+                    var id = $(this).data('id');
+                    if (act === 'download') { window.location.href = '/admin/cmspro/vhost/api/database-backups/' + id + '/download'; }
+                    if (act === 'restore') { doRestoreBackup(id); }
+                    if (act === 'delete') { doDeleteBackup(id); }
+                });
+                loadBakList();
+            }
+        });
+    }
+
+    function loadBakList() {
+        if (!bakDb) { return; }
+        $('#bakList').html('<div class="bak-empty">加载中…</div>');
+        $.get(API + '/' + bakDb.id + '/backups', function (res) {
+            if (!res || res.code !== 0) {
+                $('#bakList').html('<div class="bak-empty" style="color:#f53f3f;">' + esc((res && res.message) || '读取备份列表失败') + '</div>');
+                return;
+            }
+            var data = res.data || {};
+            var items = Array.isArray(data.items) ? data.items : [];
+            $('#bakCount').text(items.length);
+            $('#bakList').html(bakRowsHtml(items));
+        }).fail(function (xhr) {
+            $('#bakList').html('<div class="bak-empty" style="color:#f53f3f;">' + esc((xhr.responseJSON && xhr.responseJSON.message) || '读取备份列表失败') + '</div>');
+        });
+    }
+
+    function doBackupNow() {
+        if (!bakDb || busy) { return; }
         busy = true;
-        $.post(API + '/' + d.id + '/backup', {}, function (res) {
+        var idx = layer.msg('正在备份，请稍候…', { icon: 16, time: 0, shade: 0.1 });
+        $.post(API + '/' + bakDb.id + '/backup', {}, function (res) {
+            layer.close(idx);
             if (res && res.code === 0) {
-                layer.msg('备份成功', { icon: 1, time: 1500 });
+                var name = res.data && res.data.backup ? res.data.backup.name : '';
+                layer.msg('备份成功' + (name ? '：' + name : ''), { icon: 1, time: 2000 });
+                loadBakList();
             } else {
-                layer.msg((res && res.message) || '备份失败', { icon: 2, time: 3000 });
+                layer.msg((res && res.message) || '备份失败', { icon: 2, time: 4000 });
             }
         }).fail(function (xhr) {
-            layer.msg((xhr.responseJSON && xhr.responseJSON.message) || '备份失败', { icon: 2, time: 3000 });
+            layer.close(idx);
+            layer.msg((xhr.responseJSON && xhr.responseJSON.message) || '备份失败', { icon: 2, time: 4000 });
         }).always(function () { busy = false; });
+    }
+
+    function doRestoreBackup(id) {
+        if (!bakDb) { return; }
+        var auto = $('#bakAuto').prop('checked');
+        layer.confirm(
+            '确定用这个备份恢复数据库「' + esc(bakDb.name) + '」？<br>恢复会覆盖当前库的表结构与数据，过程中请勿关闭面板。',
+            { icon: 3, title: '恢复确认', btn: ['确定恢复', '取消'] },
+            function (i) {
+                layer.close(i);
+                var load = layer.msg('正在恢复，请稍候…', { icon: 16, time: 0, shade: 0.1 });
+                $.post('/admin/cmspro/vhost/api/database-backups/' + id + '/restore', {
+                    databaseid: bakDb.id,
+                    auto_backup: auto ? 1 : 0
+                }, function (res) {
+                    layer.close(load);
+                    if (res && res.code === 0) {
+                        layer.msg('数据库已恢复', { icon: 1, time: 2000 });
+                        loadBakList();
+                    } else {
+                        layer.msg((res && res.message) || '恢复失败', { icon: 2, time: 5000 });
+                    }
+                }).fail(function (xhr) {
+                    layer.close(load);
+                    layer.msg((xhr.responseJSON && xhr.responseJSON.message) || '恢复失败', { icon: 2, time: 5000 });
+                });
+            }
+        );
+    }
+
+    function doDeleteBackup(id) {
+        layer.confirm('确定删除这个备份文件？删除后不可恢复。', { icon: 3, title: '删除备份', btn: ['确定删除', '取消'] }, function (i) {
+            layer.close(i);
+            $.post('/admin/cmspro/vhost/api/database-backups/' + id + '/delete', {}, function (res) {
+                if (res && res.code === 0) {
+                    layer.msg('备份已删除', { icon: 1, time: 1500 });
+                    loadBakList();
+                } else {
+                    layer.msg((res && res.message) || '删除失败', { icon: 2, time: 3000 });
+                }
+            }).fail(function (xhr) {
+                layer.msg((xhr.responseJSON && xhr.responseJSON.message) || '删除失败', { icon: 2, time: 3000 });
+            });
+        });
+    }
+
+    function doImportSql(input) {
+        if (!bakDb || !input.files || !input.files.length) { return; }
+        var file = input.files[0];
+        if (!/\.sql$/i.test(file.name)) {
+            layer.msg('只允许导入 .sql 文件', { icon: 2 });
+            input.value = '';
+            return;
+        }
+        var auto = $('#bakAuto').prop('checked');
+        layer.confirm(
+            '确定把「' + esc(file.name) + '」导入数据库「' + esc(bakDb.name) + '」？<br>导入会覆盖同名表，文件较大时耗时较长。',
+            { icon: 3, title: '导入确认', btn: ['确定导入', '取消'] },
+            function (i) {
+                layer.close(i);
+                var fd = new FormData();
+                fd.append('sql', file);
+                fd.append('auto_backup', auto ? '1' : '0');
+                var load = layer.msg('正在导入，请稍候…', { icon: 16, time: 0, shade: 0.1 });
+                $.ajax({
+                    url: API + '/' + bakDb.id + '/import',
+                    type: 'POST',
+                    data: fd,
+                    processData: false,
+                    contentType: false,
+                    success: function (res) {
+                        layer.close(load);
+                        if (res && res.code === 0) {
+                            layer.msg('SQL 已导入', { icon: 1, time: 2000 });
+                            loadBakList();
+                        } else {
+                            layer.msg((res && res.message) || '导入失败', { icon: 2, time: 5000 });
+                        }
+                    },
+                    error: function (xhr) {
+                        layer.close(load);
+                        layer.msg((xhr.responseJSON && xhr.responseJSON.message) || '导入失败', { icon: 2, time: 5000 });
+                    },
+                    complete: function () { input.value = ''; }
+                });
+            },
+            function () { input.value = ''; }
+        );
     }
 
     function doDelete(d) {
