@@ -185,6 +185,18 @@ Route::post('/api/services/{service}/mem-guard', [ServiceController::class, 'sav
 Route::post('/api/services/{service}/extensions/install', [ServiceController::class, 'installExtension'])
     ->whereIn('service', ['php'])
     ->name('services.extensions.install');
+Route::get('/api/services/{service}/mysql-status', [ServiceController::class, 'mysqlStatus'])
+    ->whereIn('service', ['mysql'])
+    ->name('services.mysql-status');
+Route::post('/api/services/{service}/binlogs/delete', [ServiceController::class, 'deleteBinlog'])
+    ->whereIn('service', ['mysql'])
+    ->name('services.binlogs.delete');
+Route::get('/api/services/{service}/config/backups', [ServiceController::class, 'configBackups'])
+    ->whereIn('service', ['nginx', 'php', 'mysql', 'redis'])
+    ->name('services.config.backups');
+Route::post('/api/services/{service}/config/restore', [ServiceController::class, 'restoreConfig'])
+    ->whereIn('service', ['nginx', 'php', 'mysql', 'redis'])
+    ->name('services.config.restore');
 
 Route::post('/api/services/{service}/{action}', [ServiceController::class, 'action'])
     ->whereIn('service', ['nginx', 'php', 'mysql', 'redis'])

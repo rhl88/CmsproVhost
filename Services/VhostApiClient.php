@@ -71,7 +71,10 @@ class VhostApiClient
         $url = $this->baseUrl . $path;
         $lastError = '未知错误';
 
-        for ($attempt = 0; $attempt <= ($retry ?? $this->retry); $attempt++) {
+        // 只有 GET 才允许自动重试：POST 多为建站、删站、迁移数据目录、装扩展等
+        // 非幂等写操作，第一次已在面板执行成功但 HTTP 超时/断连时，重试会重复执行。
+        $maxAttempt = $retry ?? ($post ? 0 : $this->retry);
+        for ($attempt = 0; $attempt <= $maxAttempt; $attempt++) {
             try {
                 /** @var PendingRequest $http */
                 $http = Http::timeout($timeout ?? $this->timeout)
@@ -408,6 +411,50 @@ class VhostApiClient
         $data = $this->request('/host/v1/mysql/binlogs/toggle', ['enable' => $enable], true, 300);
 
         return is_array($data) ? $data : [];
+    }
+
+    /** MySQL 运行状态指标（QPS/TPS/收发字节/binlog 位点 + 调优指标） @return array<string,mixed> */
+    public function mysqlStatus(): array
+    {
+        $data = $this->request('/host/v1/mysql/status');
+
+        return is_array($data) ? $data : [];
+    }
+
+    /** 删除单个二进制日志（连同其之前的日志，PURGE TO 语义） @return array<string,mixed> */
+    public function deleteMysqlBinlog(string $name): array
+    {
+        $data = $this->request('/host/v1/mysql/binlogs/delete', ['name' => $name], true, 180);
+
+        return is_array($data) ? $data : [];
+    }
+
+    /** 服务配置历史备份列表（保存/改参数时自动生成的 .bak-时间戳） @return array<string,mixed> */
+    public function serviceConfigBackups(string $service): array
+    {
+        $data = $this->request('/host/v1/service/config/backups', ['name' => $service]);
+
+        return is_array($data) ? $data : [];
+    }
+
+    /** 从历史备份恢复服务配置（恢复前面板会再备份当前版本） @return array<string,mixed> */
+    public function restoreServiceConfig(string $service, string $backup, bool $reload = false): array
+    {
+        $data = $this->request('/host/v1/service/config/restore', [
+            'name' => $service,
+            'backup' => $backup,
+            'reload' => $reload,
+        ], true, 300);
+
+        return is_array($data) ? $data : [];
+    }
+
+    /** phpinfo 结构化信息（version / ini / extension_dir + 全文） @return array<string,mixed> */
+    public function phpInfoStructured(): array
+    {
+        $data = $this->request('/host/v1/php/info');
+
+        return is_array($data) ? $data : ['text' => ''];
     }
 
     /** PHP 扩展列表 @return array<string,mixed> */
@@ -1158,36 +1205,42 @@ class VhostApiClient
         }
         $url = $this->baseUrl . '/host/v1/database/import?id=' . $recordId;
         $filename = basename($localPath);
-        $lastError = '未知错误';
+        $handle = @fopen($localPath, 'rb');
+        if ($handle === false) {
+            throw new VhostApiException('无法打开待导入的 SQL 文件：' . $localPath, 'ImportDatabase');
+        }
 
-        for ($attempt = 0; $attempt <= $this->retry; $attempt++) {
-            try {
-                $response = Http::timeout(1800)
-                    ->withHeaders(['X-Api-Key' => $this->apiKey, 'Accept' => 'application/json'])
-                    ->withoutVerifying()
-                    ->attach('sql', (string) file_get_contents($localPath), $filename)
-                    ->post($url);
-
-                if (! $response->successful()) {
-                    throw new VhostApiException('导入失败：HTTP ' . $response->status(), 'ImportDatabase');
-                }
-                $json = $response->json();
-                if (! is_array($json)) {
-                    throw new VhostApiException('导入返回格式异常', 'ImportDatabase');
-                }
-                if (empty($json['ok'])) {
-                    throw new VhostApiException((string) ($json['message'] ?? '导入失败'), 'ImportDatabase');
-                }
-
-                return is_array($json['data'] ?? null) ? $json['data'] : [];
-            } catch (VhostApiException $e) {
-                throw $e;
-            } catch (Throwable $e) {
-                $lastError = $e->getMessage();
+        try {
+            // 用文件句柄而不是 file_get_contents：100MB 的 SQL 全读进 PHP 内存，
+            // 再叠加 multipart 组包，很容易触发 memory_limit。
+            $response = Http::timeout(1800)
+                ->withHeaders(['X-Api-Key' => $this->apiKey, 'Accept' => 'application/json'])
+                ->withoutVerifying()
+                ->attach('sql', $handle, $filename)
+                ->post($url);
+        } catch (VhostApiException $e) {
+            throw $e;
+        } catch (Throwable $e) {
+            // 导入是写操作：HTTP 超时可能代表“已经导入完成”，不自动重跑。
+            throw new VhostApiException('SQL 导入失败：' . $e->getMessage(), 'ImportDatabase');
+        } finally {
+            if (is_resource($handle)) {
+                fclose($handle);
             }
         }
 
-        throw new VhostApiException('SQL 导入失败：' . $lastError, 'ImportDatabase');
+        if (! $response->successful()) {
+            throw new VhostApiException('导入失败：HTTP ' . $response->status(), 'ImportDatabase');
+        }
+        $json = $response->json();
+        if (! is_array($json)) {
+            throw new VhostApiException('导入返回格式异常', 'ImportDatabase');
+        }
+        if (empty($json['ok'])) {
+            throw new VhostApiException((string) ($json['message'] ?? '导入失败'), 'ImportDatabase');
+        }
+
+        return is_array($json['data'] ?? null) ? $json['data'] : [];
     }
 
     /**
@@ -1360,7 +1413,8 @@ class VhostApiClient
         $url = $this->baseUrl . '/host/v1/files/upload';
         $lastError = '未知错误';
 
-        for ($attempt = 0; $attempt <= $this->retry; $attempt++) {
+        // 上传是写操作：超时可能已经落盘，重试会覆盖用户刚写入的同名文件。
+        for ($attempt = 0; $attempt <= 0; $attempt++) {
             try {
                 $response = Http::timeout($this->timeout)
                     ->withHeaders(['X-Api-Key' => $this->apiKey, 'Accept' => 'application/json'])

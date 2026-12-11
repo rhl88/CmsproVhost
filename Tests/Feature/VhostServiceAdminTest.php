@@ -479,4 +479,73 @@ class VhostServiceAdminTest extends VhostTestCase
         Http::assertSent(fn (Request $request) => str_contains($request->url(), '/host/v1/service/log/clear')
             && $request['type'] === 'error');
     }
+
+    public function test_mysql_status_and_binlog_delete_proxy(): void
+    {
+        $this->actingAdmin();
+        Http::fake(function (Request $request) {
+            $url = $request->url();
+            if (str_contains($url, '/host/v1/mysql/status')) {
+                return Http::response(['ok' => true, 'data' => [
+                    'uptime' => 3600, 'connections' => 12, 'bytes_sent' => 2048,
+                    'bytes_received' => 1024, 'qps' => 1.5, 'tps' => 0.2,
+                    'metrics' => [['field' => '索引命中率', 'current' => '99%', 'note' => '正常']],
+                ]]);
+            }
+            if (str_contains($url, '/host/v1/mysql/binlogs/delete')) {
+                return Http::response(['ok' => true, 'data' => ['name' => 'mysql-bin.000003']]);
+            }
+
+            return Http::response(['ok' => true, 'data' => true]);
+        });
+
+        $this->getJson(self::BASE . '/api/services/mysql/mysql-status')
+            ->assertOk()
+            ->assertJsonPath('data.uptime', 3600)
+            ->assertJsonPath('data.qps', 1.5);
+
+        // 仅 MySQL 支持
+        $this->getJson(self::BASE . '/api/services/nginx/mysql-status')->assertStatus(404);
+
+        $this->postJson(self::BASE . '/api/services/mysql/binlogs/delete', ['name' => 'mysql-bin.000003'])
+            ->assertOk()
+            ->assertJsonPath('code', 0);
+
+        // 文件名必须安全
+        $this->postJson(self::BASE . '/api/services/mysql/binlogs/delete', ['name' => '../etc/passwd'])
+            ->assertStatus(422);
+    }
+
+    public function test_config_backups_and_restore_proxy(): void
+    {
+        $this->actingAdmin();
+        Http::fake(function (Request $request) {
+            $url = $request->url();
+            if (str_contains($url, '/host/v1/service/config/backups')) {
+                return Http::response(['ok' => true, 'data' => ['items' => [
+                    ['name' => 'nginx.conf.bak-20261211100000', 'size' => 1024, 'mtime' => '2026-12-11 10:00:00'],
+                ]]]);
+            }
+            if (str_contains($url, '/host/v1/service/config/restore')) {
+                return Http::response(['ok' => true, 'data' => ['restored' => true, 'reloaded' => true]]);
+            }
+
+            return Http::response(['ok' => true, 'data' => true]);
+        });
+
+        $this->getJson(self::BASE . '/api/services/nginx/config/backups')
+            ->assertOk()
+            ->assertJsonPath('data.items.0.name', 'nginx.conf.bak-20261211100000');
+
+        $this->postJson(self::BASE . '/api/services/nginx/config/restore', [
+            'backup' => 'nginx.conf.bak-20261211100000',
+            'reload' => 1,
+        ])->assertOk()
+            ->assertJsonPath('data.restored', true);
+
+        Http::assertSent(fn (Request $request) => str_contains($request->url(), '/host/v1/service/config/restore')
+            && $request['name'] === 'nginx'
+            && $request['backup'] === 'nginx.conf.bak-20261211100000'
+            && $request['reload'] === true);
+    }
 }

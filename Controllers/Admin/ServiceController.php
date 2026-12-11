@@ -723,7 +723,7 @@ class ServiceController extends BaseController
     /** Nginx 连接统计状态 */
     public function nginxStatus(string $service): JsonResponse
     {
-        if (! $this->hasPermission('service.operate')) {
+        if (! $this->hasPermission('service.view')) {
             return $this->forbidden('查看服务状态');
         }
         if (strtolower(trim($service)) !== 'nginx') {
@@ -765,7 +765,7 @@ class ServiceController extends BaseController
     /** PHP-FPM 状态（Linux 面板） */
     public function fpmStatus(string $service): JsonResponse
     {
-        if (! $this->hasPermission('service.operate')) {
+        if (! $this->hasPermission('service.view')) {
             return $this->forbidden('查看服务状态');
         }
         if (strtolower(trim($service)) !== 'php') {
@@ -784,7 +784,7 @@ class ServiceController extends BaseController
     /** MySQL 当前数据目录 */
     public function dataDir(string $service): JsonResponse
     {
-        if (! $this->hasPermission('service.operate')) {
+        if (! $this->hasPermission('service.view')) {
             return $this->forbidden('查看服务配置');
         }
         if (strtolower(trim($service)) !== 'mysql') {
@@ -814,6 +814,9 @@ class ServiceController extends BaseController
             'confirm' => 'required|string|in:MIGRATE',
         ]);
 
+        @set_time_limit(0);
+        ignore_user_abort(true);
+
         try {
             $data = VhostConnectionService::client()->migrateMysqlDataDir((string) $validated['path']);
 
@@ -826,7 +829,7 @@ class ServiceController extends BaseController
     /** MySQL 内存保护状态 */
     public function memGuard(string $service): JsonResponse
     {
-        if (! $this->hasPermission('service.operate')) {
+        if (! $this->hasPermission('service.view')) {
             return $this->forbidden('查看服务状态');
         }
         if (strtolower(trim($service)) !== 'mysql') {
@@ -865,6 +868,85 @@ class ServiceController extends BaseController
         }
     }
 
+    /** MySQL 当前状态（启动时长/收发/QPS/TPS/binlog 位点 + 调优指标） */
+    public function mysqlStatus(string $service): JsonResponse
+    {
+        if (! $this->hasPermission('service.view')) {
+            return $this->forbidden('查看服务');
+        }
+        if (strtolower(trim($service)) !== 'mysql') {
+            return response()->json(ApiResponse::error(40001, '仅 MySQL 支持状态指标'));
+        }
+
+        try {
+            return response()->json(ApiResponse::success(
+                VhostConnectionService::client()->mysqlStatus()
+            ));
+        } catch (Throwable $e) {
+            return response()->json(ApiResponse::error(50001, '读取状态失败：' . $e->getMessage()));
+        }
+    }
+
+    /** 删除单个二进制日志（连同其之前的日志） */
+    public function deleteBinlog(Request $request, string $service): JsonResponse
+    {
+        if (! $this->hasPermission('service.operate')) {
+            return $this->forbidden('管理服务');
+        }
+        if (strtolower(trim($service)) !== 'mysql') {
+            return response()->json(ApiResponse::error(40001, '仅 MySQL 支持二进制日志'));
+        }
+        $validated = $request->validate(['name' => ['required', 'string', 'regex:/^[A-Za-z0-9._-]+$/']]);
+
+        try {
+            $data = VhostConnectionService::client()->deleteMysqlBinlog((string) $validated['name']);
+
+            return response()->json(ApiResponse::success($data, '已删除该日志及其之前的日志'));
+        } catch (Throwable $e) {
+            return response()->json(ApiResponse::error(50001, '删除二进制日志失败：' . $e->getMessage()));
+        }
+    }
+
+    /** 服务配置历史备份列表 */
+    public function configBackups(string $service): JsonResponse
+    {
+        if (! $this->hasPermission('service.view')) {
+            return $this->forbidden('查看服务');
+        }
+
+        try {
+            return response()->json(ApiResponse::success(
+                VhostConnectionService::client()->serviceConfigBackups(strtolower(trim($service)))
+            ));
+        } catch (Throwable $e) {
+            return response()->json(ApiResponse::error(50001, '读取历史备份失败：' . $e->getMessage()));
+        }
+    }
+
+    /** 从历史备份恢复服务配置 */
+    public function restoreConfig(Request $request, string $service): JsonResponse
+    {
+        if (! $this->hasPermission('service.operate')) {
+            return $this->forbidden('管理服务');
+        }
+        $validated = $request->validate([
+            'backup' => ['required', 'string', 'max:200'],
+            'reload' => 'nullable|boolean',
+        ]);
+
+        try {
+            $data = VhostConnectionService::client()->restoreServiceConfig(
+                strtolower(trim($service)),
+                (string) $validated['backup'],
+                (bool) ($validated['reload'] ?? false)
+            );
+
+            return response()->json(ApiResponse::success($data, '已从历史备份恢复'));
+        } catch (Throwable $e) {
+            return response()->json(ApiResponse::error(50001, '恢复备份失败：' . $e->getMessage()));
+        }
+    }
+
     /** 安装预编译 PHP 扩展包 */
     public function installExtension(Request $request, string $service): JsonResponse
     {
@@ -878,6 +960,9 @@ class ServiceController extends BaseController
             'name' => ['required', 'string', 'regex:/^[a-z][a-z0-9_]{1,31}$/'],
             'url' => 'required|url|max:1000',
         ]);
+
+        @set_time_limit(0);
+        ignore_user_abort(true);
 
         try {
             $data = VhostConnectionService::client()->installPhpExtension(

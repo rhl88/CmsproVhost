@@ -190,33 +190,83 @@
         .set-sub .rt { margin-left: auto; display: flex; gap: 8px; }
         .set-sub .rt .layui-btn { height: 28px; line-height: 28px; padding: 0 10px; font-size: 12px; border-radius: 6px; }
         .set-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 16px; }
-        .set-field { border: 1px solid var(--svc-line); border-radius: 8px; padding: 9px 12px; background: #fafbfc; min-width: 0; }
-        .set-field .k { font-size: 12px; color: var(--svc-sub); display: flex; align-items: center; gap: 6px; }
+        .set-field { border: 1px solid var(--svc-line); border-radius: 8px; padding: 9px 12px; background: #fafbfc; min-width: 0; display: flex; align-items: center; gap: 10px; }
+        .set-field .k { font-size: 12px; color: var(--svc-sub); display: flex; align-items: center; gap: 4px; width: 104px; flex-shrink: 0; }
         .set-field .k .unit { color: #a9aeb8; }
-        .set-field .k .fa { color: #b8bec9; cursor: help; }
-        .set-field .v { margin-top: 6px; }
+        .set-field .k .field-tips { color: #b8bec9; cursor: help; }
+        .set-field .v { flex: 1; min-width: 0; }
         .set-field .layui-input { height: 32px; border-radius: 6px; font-family: Consolas, Monaco, monospace; font-size: 12px; }
         .set-actions { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
         .set-actions .layui-btn { height: 32px; line-height: 32px; border-radius: 6px; padding: 0 14px; font-size: 12px; }
-        .ext-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-        .ext-item { display: flex; align-items: center; gap: 8px; border: 1px solid var(--svc-line); border-radius: 8px; padding: 8px 10px; background: #fff; font-size: 12px; }
-        .ext-item .nm { font-family: Consolas, Monaco, monospace; color: var(--svc-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-        .ext-item .st { margin-left: auto; flex-shrink: 0; }
-        .ext-item .st .on { color: #00b42a; }
-        .ext-item .st .off { color: #c9cdd4; }
-        .ext-item .st .builtin { color: #86909c; }
-        .ext-item .op { flex-shrink: 0; }
-        .ext-item .op a { color: var(--svc-primary); cursor: pointer; }
-        .ext-item .op a.disabled { color: #c9cdd4; cursor: not-allowed; }
+        .set-wrap { width: 100%; height: 100%; box-sizing: border-box; overflow: auto; padding: 0 16px 16px; }
+        .set-flex { display: flex; padding: 0; overflow: hidden; height: 646px; }
+        .set-menu { width: 132px; flex-shrink: 0; background: #f7f8fa; border-right: 1px solid var(--svc-line); overflow-y: auto; padding: 8px 0; }
+        .set-menu ul { list-style: none; margin: 0; padding: 0 8px; }
+        .set-menu li { padding: 10px 14px; font-size: 13px; color: var(--svc-text); cursor: pointer; border-radius: 6px; margin-bottom: 2px; white-space: nowrap; }
+        .set-menu li:hover { background: #eef1f4; }
+        .set-menu li.on { color: var(--svc-primary); background: #eef6f3; font-weight: 600; }
+        .set-body { flex: 1; min-width: 0; overflow-y: auto; padding: 16px 18px 22px; box-sizing: border-box; }
+        .set-topline { display: flex; align-items: center; gap: 12px; padding-bottom: 12px; margin-bottom: 12px; border-bottom: 1px solid var(--svc-line); font-size: 13px; }
+        .set-topline .run { color: var(--svc-primary); font-weight: 600; }
+        .set-topline .run.off { color: #f53f3f; }
+        .set-topline .layui-btn { height: 30px; line-height: 30px; padding: 0 14px; font-size: 12px; border-radius: 6px; }
+        .set-guard { display: flex; align-items: center; gap: 8px; margin-top: 16px; font-size: 13px; }
+        .bt-table { border: 1px solid var(--svc-line); border-radius: 8px; overflow: hidden; background: #fff; }
+        .bt-table .tr { display: grid; align-items: center; gap: 10px; padding: 0 14px; font-size: 12px; min-height: 40px; border-bottom: 1px dashed var(--svc-line); }
+        .bt-table .tr:last-child { border-bottom: 0; }
+        .bt-table .tr.th { background: #f7f8fa; color: var(--svc-sub); min-height: 36px; }
+        .bt-table .op a { cursor: pointer; color: var(--svc-primary); }
+        .bt-table .op a.danger { color: #f53f3f; }
+        .kv-table { border: 1px solid var(--svc-line); border-radius: 8px; overflow: hidden; background: #fff; font-size: 12px; }
+        .kv-table .row { display: grid; grid-template-columns: 200px 1fr; border-bottom: 1px solid var(--svc-line); }
+        .kv-table .row:last-child { border-bottom: 0; }
+        .kv-table .row > div { padding: 9px 14px; }
+        .kv-table .row .k { background: #f7f8fa; color: var(--svc-sub); }
+        .kv-table .row .v { color: var(--svc-text); word-break: break-all; font-family: Consolas, Monaco, monospace; }
+        .set-log-dark { background: #1f2329; color: #d6dbe1; border-radius: 8px; padding: 12px 14px; font-family: Consolas, Monaco, monospace; font-size: 12px; line-height: 1.75; height: 460px; overflow: auto; white-space: pre-wrap; word-break: break-all; margin: 0; }
+        .ext-chips { display: flex; width: max-content; border: 1px solid var(--svc-line); border-radius: 6px; overflow: hidden; margin-bottom: 10px; }
+        .ext-chips button { border: 0; background: #fff; padding: 6px 16px; font-size: 12px; color: var(--svc-sub); cursor: pointer; }
+        .ext-chips button + button { border-left: 1px solid var(--svc-line); }
+        .ext-chips button.on { color: var(--svc-primary); background: #f2f8f7; font-weight: 600; }
+        .cfg-wrap { display: flex; border: 1px solid var(--svc-line); border-radius: 8px; overflow: hidden; background: #fbfcfd; }
+        .cfg-nums { padding: 10px 8px; background: #f7f8fa; color: #c9cdd4; font-family: Consolas, Monaco, monospace; font-size: 12px; line-height: 1.7; text-align: right; min-width: 46px; overflow: hidden; -webkit-user-select: none; user-select: none; white-space: pre; }
+        .cfg-wrap .set-editor { border: 0; border-radius: 0; flex: 1; height: 432px; }
+        .red-note { color: #f53f3f; font-size: 12px; line-height: 1.9; margin: 4px 0; }
+        .pi-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+        .pi-card { border: 1px solid var(--svc-line); border-radius: 8px; padding: 10px 12px; background: #fff; }
+        .pi-card .hd { font-size: 12px; color: var(--svc-sub); margin-bottom: 8px; font-weight: 600; }
+        .pi-card .it { display: flex; justify-content: space-between; font-size: 12px; padding: 4px 0; border-bottom: 1px dashed #f2f3f5; }
+        .pi-card .it:last-child { border-bottom: 0; }
+        .pi-card .yes { color: #f53f3f; }
+        .pi-card .no { color: #16baaa; }
+        .ext-table { border: 1px solid var(--svc-line); border-radius: 8px; overflow: hidden; background: #fff; }
+        .ext-table .tr { display: grid; grid-template-columns: 150px 96px 1fr 64px 70px; align-items: center; gap: 8px; padding: 0 14px; font-size: 12px; min-height: 40px; border-bottom: 1px dashed var(--svc-line); }
+        .ext-table .tr:last-child { border-bottom: 0; }
+        .ext-table .tr.th { background: #f7f8fa; color: var(--svc-sub); min-height: 36px; }
+        .ext-table .nm { font-family: Consolas, Monaco, monospace; color: var(--svc-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .ext-table .ds { color: var(--svc-sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .ext-table .st { text-align: center; }
+        .ext-table .st .st-yes { color: #00b42a; }
+        .ext-table .st .st-no { color: #c9cdd4; }
+        .ext-table .op a { cursor: pointer; }
+        .ext-table .op .ext-do { color: #00b42a; }
+        .ext-table .op .ext-undo { color: #f53f3f; }
+        .ext-table .op .mut { color: #86909c; }
+        .set-notes { margin: 10px 2px 0; padding-left: 18px; font-size: 12px; color: var(--svc-sub); line-height: 1.9; }
+        .df-list { border: 1px solid var(--svc-line); border-radius: 8px; overflow: auto; max-height: 320px; background: #fff; }
+        .df-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 14px; font-size: 12px; border-bottom: 1px dashed var(--svc-line); }
+        .df-row:last-child { border-bottom: 0; }
+        .df-row .nm { font-family: Consolas, Monaco, monospace; color: var(--svc-text); }
+        .df-row .ds { color: var(--svc-sub); }
+        .df-row a { color: #00b42a; cursor: pointer; flex-shrink: 0; }
         .bl-list { max-height: 180px; overflow: auto; border: 1px solid var(--svc-line); border-radius: 8px; background: #fff; }
         .bl-row { display: flex; align-items: center; gap: 10px; padding: 8px 12px; font-size: 12px; border-bottom: 1px dashed var(--svc-line); }
         .bl-row:last-child { border-bottom: 0; }
         .bl-row .nm { font-family: Consolas, Monaco, monospace; color: var(--svc-text); }
         .bl-row .sz { margin-left: auto; color: var(--svc-sub); }
         .bl-row .cur { color: #00b42a; font-size: 11px; }
-        .df-box { width: 100%; height: 96px; resize: vertical; border: 1px solid #e5e6eb; border-radius: 8px; padding: 9px 12px; font-family: Consolas, Monaco, monospace; font-size: 12px; line-height: 1.7; background: #fbfcfd; box-sizing: border-box; }
         @media (max-width: 768px) {
-            .set-grid, .set-load, .set-form, .ext-grid { grid-template-columns: 1fr; }
+            .set-grid, .set-load, .set-form { grid-template-columns: 1fr; }
         }
 
         /* ── 版本更新弹层（layer type 1） ── */
@@ -297,6 +347,7 @@
 layui.use(['layer', 'jquery', 'element'], function () {
     var layer = layui.layer, $ = layui.jquery, element = layui.element;
     var API = '/admin/cmspro/vhost/api/services';
+    var REDIS_API = '/admin/cmspro/vhost/api/redis';
     var busy = false;
     var services = [];
     var offline = false;
@@ -459,90 +510,766 @@ layui.use(['layer', 'jquery', 'element'], function () {
         });
     }
 
-    // ══ 服务设置弹层 ══
+    // ══ 服务设置弹层（左侧菜单 + 右侧内容，对齐宝塔面板） ══
     var setSvc = null;
     var setDetail = null;
-    var setLogLoaded = false;
-    var setParamLoaded = false;
+    var setPage = '';
+    var extItems = [];
+    var extTab = 'list';
+    var dfFuncs = [];
+    var redisDb = 0;
+    var redisPage = 1;
+    var redisKeyword = '';
+
+    var SVC_PAGES = {
+        mysql: [['info', '服务'], ['config', '配置文件'], ['datadir', '存储位置'], ['port', '端口配置'],
+            ['mysqlstatus', '当前状态'], ['params', '性能调整'], ['errlog', '错误日志'], ['slowlog', '慢日志'],
+            ['binlogs', '二进制日志'], ['memguard', '内存保护']],
+        nginx: [['info', '服务'], ['config', '配置文件'], ['nginxstatus', '负载状态'], ['params', '性能调整'], ['errlog', '错误日志']],
+        redis: [['info', '服务'], ['params', '性能调整'], ['config', '配置文件'], ['redisload', '负载状态'],
+            ['persist', '设置持久化'], ['log', '日志'], ['redisadmin', 'Redis管理']],
+        php: [['info', '服务'], ['exts', '安装扩展'], ['cfgmod', '配置修改'], ['upload', '上传限制'],
+            ['timeout', '超时限制'], ['config', '配置文件'], ['fpmconfig', 'FPM配置文件'], ['dfns', '禁用函数'],
+            ['phpparams', '性能调整'], ['phpload', '负载状态'], ['session', 'Session配置'], ['log', '日志'],
+            ['slowlog', '慢日志'], ['phpinfo', 'phpinfo']]
+    };
+
+    function isWinHost() {
+        return !setDetail || !setDetail.os || setDetail.os === 'windows';
+    }
+
+    // Windows 没有 php-fpm，FPM 相关页仅在 Linux 显示
+    function setPages(s) {
+        return (SVC_PAGES[s.key] || [['info', '服务']]).filter(function (p) {
+            if (s.key === 'php' && isWinHost() && (p[0] === 'fpmconfig' || p[0] === 'phpparams' || p[0] === 'phpload')) {
+                return false;
+            }
+            return true;
+        });
+    }
 
     function openSettings(s) {
         setSvc = s;
         setDetail = null;
-        setLogLoaded = false;
-        setParamLoaded = false;
+        setPage = '';
 
-        var html = ''
-            + '<div class="set-wrap">'
-            + '<div class="layui-tab layui-tab-brief set-tabs">'
-            + '<ul class="layui-tab-title">'
-            + '<li class="layui-this" lay-id="info">服务</li>'
-            + '<li lay-id="params">参数</li>'
-            + '<li lay-id="config">配置文件</li>'
-            + '<li lay-id="log">日志</li>'
-            + '<li lay-id="load">负载</li>'
-            + '</ul>'
-            + '<div class="layui-tab-content">'
-            + '<div class="layui-tab-item layui-show"><div class="set-pane" id="setInfo"><div class="set-empty">加载中…</div></div></div>'
-            + '<div class="layui-tab-item"><div class="set-pane" id="paramBox"><div class="set-empty">切换到本页后自动加载…</div></div></div>'
-            + '<div class="layui-tab-item"><div class="set-pane">'
-            + '  <div class="set-bar"><span class="set-file" id="cfgFile">—</span><span style="flex:1"></span>'
-            + '    <button type="button" class="layui-btn layui-btn-primary" id="cfgReload"><i class="fa fa-refresh"></i> 重新读取</button>'
-            + '    <button type="button" class="layui-btn layui-btn-primary" id="cfgSave" data-permission="cmspro.vhost.service.operate"><i class="fa fa-save"></i> 仅保存</button>'
-            + '    <button type="button" class="layui-btn" id="cfgSaveReload" data-permission="cmspro.vhost.service.operate"><i class="fa fa-check"></i> 保存并重载</button>'
-            + '  </div>'
-            + '  <textarea class="set-editor" id="cfgContent" spellcheck="false" placeholder="读取中…"></textarea>'
-            + '  <div class="set-note">保存前面板会自动备份原文件；Nginx / PHP / MySQL 会先做语法校验，校验失败立即回滚，不会把坏配置留在盘上。</div>'
-            + '</div></div>'
-            + '<div class="layui-tab-item"><div class="set-pane">'
-            + '  <div class="set-bar">'
-            + '    <select id="logType" class="layui-input" style="width:190px;"></select>'
-            + '    <input id="logLines" class="layui-input" style="width:90px;" value="200" title="显示行数">'
-            + '    <button type="button" class="layui-btn layui-btn-primary" id="logRefresh"><i class="fa fa-refresh"></i> 刷新</button>'
-            + '    <button type="button" class="layui-btn layui-btn-primary" id="logClear" data-permission="cmspro.vhost.service.operate"><i class="fa fa-eraser"></i> 清空</button>'
-            + '    <span class="set-file" id="logFile"></span>'
-            + '  </div>'
-            + '  <pre class="set-log" id="logBox">切换到本页后自动加载…</pre>'
-            + '</div></div>'
-            + '<div class="layui-tab-item"><div class="set-pane">'
-            + '  <div class="set-bar"><button type="button" class="layui-btn layui-btn-primary" id="loadRefresh"><i class="fa fa-refresh"></i> 刷新</button>'
-            + '  <span class="set-file" id="loadTime"></span></div>'
-            + '  <div id="loadBox"><div class="set-empty">加载中…</div></div>'
-            + '</div></div>'
-            + '</div></div></div>';
+        var html = '<div class="set-wrap set-flex">'
+            + '<div class="set-menu"><ul id="setMenu"></ul></div>'
+            + '<div class="set-body" id="setBody"><div class="set-empty">加载中…</div></div>'
+            + '</div>';
 
         layer.open({
             type: 1,
             title: '服务设置 · ' + esc(s.label),
-            area: ['960px', '660px'],
+            area: ['1020px', '730px'],
             maxmin: true,
             shadeClose: false,
             content: html,
             success: function (layero) {
-                layero.find('.set-tabs .layui-tab-title li').on('click', function () {
-                    var id = $(this).attr('lay-id');
-                    if (id === 'params' && !setParamLoaded) { setParamLoaded = true; loadParams(); }
-                    if (id === 'config') { loadConfig(); }
-                    if (id === 'log' && !setLogLoaded) { setLogLoaded = true; loadLog(); }
-                    if (id === 'load') { loadLoad(); }
+                var fitSet = function () {
+                    var h = layero.height() - 40;
+                    if (h > 200) { layero.find('.set-flex').height(h); }
+                };
+                fitSet();
+                $(window).on('resize.svcset', fitSet);
+                layero.find('#setMenu').on('click', 'li', function () { switchPage($(this).data('page')); });
+                layero.find('#setBody').on('click', '[data-act]', function () {
+                    if ($(this).hasClass('layui-btn-disabled')) { return; }
+                    svcAction($(this).data('act'));
                 });
-                layero.find('#cfgReload').on('click', loadConfig);
-                layero.find('#cfgSave').on('click', function () { saveConfig(false); });
-                layero.find('#cfgSaveReload').on('click', function () { saveConfig(true); });
-                layero.find('#logRefresh').on('click', loadLog);
-                layero.find('#logClear').on('click', clearLog);
-                layero.find('#loadRefresh').on('click', loadLoad);
-                loadDetail();
-                loadConfig();
-                setTimeout(hidePermButtons, 50);
+                loadDetail(function () {
+                    var pages = setPages(s);
+                    layero.find('#setMenu').html($.map(pages, function (p) {
+                        return '<li data-page="' + p[0] + '">' + esc(p[1]) + '</li>';
+                    }).join(''));
+                    switchPage(pages[0][0]);
+                });
             },
-            end: function () { setSvc = null; setDetail = null; }
+            end: function () { $(window).off('resize.svcset'); setSvc = null; setDetail = null; setPage = ''; }
         });
     }
 
-    function loadDetail() {
+    function switchPage(id) {
+        if (!setSvc) { return; }
+        setPage = id;
+        $('#setMenu li').removeClass('on').filter('[data-page="' + id + '"]').addClass('on');
+        $('#setBody').scrollTop(0).html('<div class="set-empty">加载中…</div>');
+        renderSetPage(id);
+        setTimeout(hidePermButtons, 30);
+    }
+
+    function renderSetPage(id) {
+        var map = {
+            info: pageInfo,
+            config: pageConfig,
+            datadir: pageDatadir,
+            port: pagePort,
+            mysqlstatus: pageMysqlStatus,
+            params: pageParams,
+            errlog: function () { pageLog('error'); },
+            slowlog: function () { pageLog('slow'); },
+            log: function () { pageLog('error'); },
+            binlogs: pageBinlogs,
+            memguard: pageMemGuard,
+            nginxstatus: pageNginxStatus,
+            redisload: pageRedisLoad,
+            persist: pagePersist,
+            redisadmin: pageRedisAdmin,
+            exts: pageExts,
+            cfgmod: function () { pageParamsGroup('配置修改', '配置修改'); },
+            upload: pageUpload,
+            timeout: pageTimeout,
+            fpmconfig: pageFpmConfig,
+            dfns: pageDfns,
+            phpparams: pageFpmParams,
+            phpload: pagePhpLoad,
+            session: pageSession,
+            phpinfo: pagePhpInfo
+        };
+        (map[id] || pageInfo)();
+    }
+
+    function toplineHtml() {
+        var d = setDetail || {};
+        var run = d.running === true;
+        var disOn = run ? ' layui-btn-disabled' : '';
+        var disOff = run ? '' : ' layui-btn-disabled';
+        return '<div class="set-topline" id="setTopline">'
+            + '<span class="run' + (run ? '' : ' off') + '">' + (run ? '● 运行中' : '● 已停止') + '</span>'
+            + '<span style="color:#86909c;">' + (d.version ? ('v' + esc(d.version)) : '') + (d.port ? (' · 端口 ' + esc(d.port)) : '') + '</span>'
+            + '<span style="flex:1"></span>'
+            + '<button type="button" class="layui-btn' + disOn + '" data-act="start" data-permission="cmspro.vhost.service.operate">启动</button>'
+            + '<button type="button" class="layui-btn layui-btn-danger' + disOff + '" data-act="stop" data-permission="cmspro.vhost.service.operate">停止</button>'
+            + '<button type="button" class="layui-btn layui-btn-primary" data-act="restart" data-permission="cmspro.vhost.service.operate">重启</button>'
+            + '<button type="button" class="layui-btn layui-btn-primary" data-act="reload" data-permission="cmspro.vhost.service.operate">重载配置</button>'
+            + '</div>';
+    }
+
+    function svcAction(act) {
+        if (!setSvc || busy) { return; }
+        var label = { start: '启动', stop: '停止', restart: '重启', reload: '重载配置' }[act] || act;
+        var warn = {
+            stop: '停止「' + setSvc.label + '」会中断正在提供服务的站点，确定继续？',
+            restart: '重启「' + setSvc.label + '」会让相关站点短暂不可用，确定继续？',
+            reload: '重载「' + setSvc.label + '」配置会让相关站点短暂不可用，确定继续？'
+        }[act];
+        var go = function (i) {
+            if (i) { layer.close(i); }
+            busy = true;
+            var load = layer.msg('正在' + label + '…', { icon: 16, time: 0, shade: 0.1 });
+            $.post(API + '/' + setSvc.key + '/' + act, {}, function (res) {
+                layer.close(load);
+                busy = false;
+                if (res && res.code === 0) {
+                    layer.msg(res.message || (label + '成功'), { icon: 1, time: 2000 });
+                    loadDetail();
+                    loadStatus(false);
+                    $('#setTopline').replaceWith(toplineHtml());
+                } else {
+                    layer.msg((res && res.message) || (label + '失败'), { icon: 2, time: 5000 });
+                }
+            }).fail(function (xhr) {
+                layer.close(load);
+                busy = false;
+                layer.msg((xhr.responseJSON && xhr.responseJSON.message) || (label + '失败'), { icon: 2, time: 5000 });
+            });
+        };
+        if (warn) { layer.confirm(warn, { icon: 3, title: '操作确认', btn: ['确定', '取消'] }, go); } else { go(); }
+    }
+
+    // ── 各菜单页 ───────────────────────────────────────────────
+    function pageInfo() {
+        var html = toplineHtml() + '<div id="setInfo"><div class="set-empty">加载中…</div></div>';
+        if (setSvc.key === 'mysql') {
+            html += '<div class="set-sub">进程守护<span class="tip">进程异常退出后自动拉起，不提供单独开关</span></div>'
+                + '<div class="set-note">' + (isWinHost()
+                    ? 'Windows 下由面板注册的系统服务（SCM）托管 mysqld，进程异常退出后由服务管理器自动重启；如需关闭守护，请到面板控制台操作。'
+                    : 'Linux 下由面板以守护方式托管 mysqld，进程异常退出后自动拉起；如需关闭守护，请到面板控制台操作。') + '</div>';
+        }
+        $('#setBody').html(html);
+        loadDetail();
+    }
+
+    function pageConfig() {
+        var html = '<div class="set-bar"><span class="set-file" id="cfgFile">—</span><span style="flex:1"></span>'
+            + '<button type="button" class="layui-btn layui-btn-primary" id="cfgHist"><i class="fa fa-history"></i> 历史文件</button>'
+            + '<button type="button" class="layui-btn layui-btn-primary" id="cfgReload"><i class="fa fa-refresh"></i> 重新读取</button>'
+            + '<button type="button" class="layui-btn" id="cfgSave" data-permission="cmspro.vhost.service.operate">保存</button></div>'
+            + '<div class="cfg-wrap"><div class="cfg-nums" id="cfgNums">1</div>'
+            + '<textarea class="set-editor" id="cfgContent" spellcheck="false" placeholder="读取中…"></textarea></div>'
+            + '<div class="set-note">保存前面板会自动备份原文件（可在「历史文件」中恢复）；Nginx / PHP / MySQL 会先做语法校验，校验失败立即回滚。支持 Ctrl+S 保存。</div>';
+        $('#setBody').html(html);
+        $('#cfgReload').on('click', loadConfig);
+        $('#cfgSave').on('click', function () { saveConfig(true); });
+        $('#cfgHist').on('click', showConfigBackups);
+        $('#cfgContent')
+            .on('input', updateCfgNums)
+            .on('scroll', function () { $('#cfgNums')[0].scrollTop = this.scrollTop; })
+            .on('keydown', function (e) {
+                if ((e.ctrlKey || e.metaKey) && String(e.key).toLowerCase() === 's') {
+                    e.preventDefault();
+                    saveConfig(true);
+                }
+            });
+        loadConfig();
+    }
+
+    function updateCfgNums() {
+        var content = $('#cfgContent').val() || '';
+        var n = content.split('\n').length;
+        var out = [];
+        for (var i = 1; i <= n; i++) { out.push(i); }
+        $('#cfgNums').text(out.join('\n'));
+        $('#cfgNums')[0].scrollTop = $('#cfgContent')[0].scrollTop;
+    }
+
+    function pageDatadir() {
+        var cur = (setDetail && setDetail.data_dir) || '';
+        var html = '<div class="set-sub">存储位置<span class="tip">停服后整目录复制，耗时取决于数据量</span></div>'
+            + '<div class="set-bar"><input class="layui-input" id="ddPath" style="flex:1;min-width:320px;" value="' + esc(cur) + '">'
+            + '<button type="button" class="layui-btn layui-btn-danger" id="ddMigrate" data-permission="cmspro.vhost.service.operate">迁移</button></div>'
+            + '<p class="red-note">1. 迁移过程中网站会无法访问，请谨慎操作。</p>'
+            + '<p class="red-note">2. 迁移前请先备份数据库；旧目录会保留，确认无误后可自行删除。</p>'
+            + '<div class="set-note">当前数据目录：<span id="ddCur">' + esc(cur || '—') + '</span></div>';
+        $('#setBody').html(html);
+        $('#ddMigrate').on('click', migrateDataDir);
+    }
+
+    function pagePort() {
+        var port = (setDetail && setDetail.port) || '';
+        var html = '<div class="set-sub">端口配置<span class="tip">修改会重启服务，站点 .env 中的端口需自行同步</span></div>'
+            + '<div class="set-bar"><input class="layui-input" id="portInput" style="width:160px;" value="' + esc(port) + '">'
+            + '<button type="button" class="layui-btn" id="portSave" data-permission="cmspro.vhost.service.operate">修改</button></div>'
+            + '<div class="set-note">当前监听端口：' + esc(port || '—') + '</div>';
+        $('#setBody').html(html);
+        $('#portSave').on('click', savePort);
+    }
+
+    function pageMysqlStatus() {
+        $('#setBody').html('<div class="set-bar"><button type="button" class="layui-btn layui-btn-primary" id="msRefresh"><i class="fa fa-refresh"></i> 刷新</button>'
+            + '<span class="set-file" id="msTime"></span></div>'
+            + '<div id="msBox"><div class="set-empty">加载中…</div></div>'
+            + '<div class="set-sub" style="margin-top:14px;">性能指标</div>'
+            + '<div id="msMetrics"><div class="set-empty">加载中…</div></div>');
+        $('#msRefresh').on('click', loadMysqlStatus);
+        loadMysqlStatus();
+    }
+
+    function loadMysqlStatus() {
+        $('#msBox').html('<div class="set-empty">加载中…</div>');
+        $.get(API + '/mysql/mysql-status', function (res) {
+            if (!res || res.code !== 0) {
+                $('#msBox').html('<div class="set-empty" style="color:#f53f3f;">' + esc((res && res.message) || '读取状态失败') + '</div>');
+                $('#msMetrics').empty();
+                return;
+            }
+            var d = res.data || {};
+            var start = d.uptime ? new Date(Date.now() - Number(d.uptime) * 1000) : null;
+            var rows = [
+                ['启动时间', start ? fmtDate(start) + '（已运行 ' + fmtMetric('Uptime', d.uptime) + '）' : '—'],
+                ['总连接次数', Number(d.connections || 0).toLocaleString()],
+                ['发送', fmtBytes(d.bytes_sent || 0)],
+                ['接收', fmtBytes(d.bytes_received || 0)],
+                ['每秒查询', (d.qps === undefined ? '—' : d.qps)],
+                ['每秒事务', (d.tps === undefined ? '—' : d.tps)],
+                ['File', d.binlog_file || '—'],
+                ['Position', d.binlog_pos || '—']
+            ];
+            var html = '<div class="kv-table">';
+            rows.forEach(function (r) {
+                html += '<div class="row"><div class="k">' + esc(r[0]) + '</div><div class="v">' + esc(r[1]) + '</div></div>';
+            });
+            html += '</div>';
+            $('#msBox').html(html);
+            $('#msTime').text('采集时间 ' + fmtDate(new Date()));
+
+            var metrics = d.metrics || [];
+            if (!metrics.length) {
+                $('#msMetrics').html('<div class="set-empty">面板未返回指标</div>');
+                return;
+            }
+            var mh = '<div class="bt-table" style="grid-template-columns:none;">'
+                + '<div class="tr th" style="grid-template-columns:1.1fr 1fr 1.8fr;"><span>字段</span><span>当前值</span><span>注意</span></div>';
+            metrics.forEach(function (m) {
+                mh += '<div class="tr" style="grid-template-columns:1.1fr 1fr 1.8fr;"><span>' + esc(m.field || '') + '</span>'
+                    + '<span>' + esc(m.current || '') + '</span>'
+                    + '<span style="color:#86909c;">' + esc(m.note || '') + '</span></div>';
+            });
+            mh += '</div>';
+            $('#msMetrics').html(mh);
+        }).fail(function (xhr) {
+            $('#msBox').html('<div class="set-empty" style="color:#f53f3f;">' + esc((xhr.responseJSON && xhr.responseJSON.message) || '读取状态失败') + '</div>');
+        });
+    }
+
+    function fmtDate(d) {
+        var p = function (n) { return (n < 10 ? '0' : '') + n; };
+        return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+    }
+
+    function pageParams() {
+        var html = '';
+        if (setSvc.key === 'mysql') {
+            html += '<div class="set-sub">优化方案<span class="tip">按服务器内存规格套用建议值，保存后重启数据库生效</span></div>'
+                + '<div class="set-bar"><select class="layui-input" id="optPreset" style="width:200px;">'
+                + '<option value="">请选择服务器内存大小</option>'
+                + '<option value="1">1 GB</option><option value="2">2 GB</option><option value="4">4 GB</option>'
+                + '<option value="8">8 GB</option><option value="16">16 GB</option><option value="32">32 GB</option>'
+                + '</select><span class="set-file" id="memEst"></span></div>';
+        }
+        html += '<div id="paramBox"><div class="set-empty">加载中…</div></div>';
+        $('#setBody').html(html);
+        if (setSvc.key === 'mysql') {
+            $('#optPreset').on('change', function () {
+                var gb = parseInt($(this).val(), 10);
+                if (gb) { applyMysqlPreset(gb); }
+            });
+        }
+        loadParams(setSvc.key === 'nginx' ? '性能调整,上传' : (setSvc.key === 'mysql' ? '性能调整,日志' : '性能调整'));
+    }
+
+    // 只渲染指定分组（PHP 配置修改 / 会话 / 持久化等）
+    function pageParamsGroup(group, title) {
+        $('#setBody').html('<div class="set-sub">' + esc(title || group) + '</div>'
+            + '<div id="paramBox"><div class="set-empty">加载中…</div></div>');
+        loadParams(group);
+    }
+
+    function pageUpload() {
+        $('#setBody').html('<div class="set-sub">上传限制<span class="tip">影响站点可上传的单个文件大小，保存后重载 PHP 生效</span></div>'
+            + '<div id="paramBox"><div class="set-empty">加载中…</div></div>');
+        loadParamsKeys(['upload_max_filesize', 'post_max_size'], 'M');
+    }
+
+    function pageTimeout() {
+        $('#setBody').html('<div class="set-sub">超时限制<span class="tip">脚本最长执行时间，保存后重载 PHP 生效</span></div>'
+            + '<div id="paramBox"><div class="set-empty">加载中…</div></div>');
+        loadParamsKeys(['max_execution_time', 'max_input_time'], '');
+    }
+
+    function pageLog(type) {
+        var label = (setSvc.key === 'redis') ? '日志' : (type === 'slow' ? '慢日志' : '错误日志');
+        $('#setBody').html('<div class="set-bar"><span class="set-file" id="logFile">—</span><span style="flex:1"></span>'
+            + '<span style="font-size:12px;color:#86909c;">行数</span><input class="layui-input" id="logLines" style="width:80px;" value="200">'
+            + '<button type="button" class="layui-btn layui-btn-primary" id="logRefresh"><i class="fa fa-refresh"></i> 刷新</button>'
+            + '<button type="button" class="layui-btn layui-btn-primary" id="logClear" data-permission="cmspro.vhost.service.operate">清空日志</button></div>'
+            + '<div class="set-sub">' + esc(label) + '</div>'
+            + '<pre class="set-log-dark" id="logBox">加载中…</pre>');
+        $('#logRefresh').on('click', function () { loadLogInto(type); });
+        $('#logClear').on('click', function () { clearLogType(type); });
+        loadLogInto(type);
+    }
+
+    function loadLogInto(type) {
+        if (!setSvc) { return; }
+        var lines = parseInt($('#logLines').val(), 10) || 200;
+        $('#logBox').text('加载中…');
+        $.get(API + '/' + setSvc.key + '/log', { type: type, lines: lines }, function (res) {
+            if (res && res.code === 0) {
+                var d = res.data || {};
+                $('#logFile').text(d.file || '');
+                $('#logBox').text(d.content || '（空）');
+                var box = $('#logBox')[0];
+                if (box) { box.scrollTop = box.scrollHeight; }
+            } else {
+                $('#logFile').text('');
+                $('#logBox').text((res && res.message) || '读取日志失败');
+            }
+        }).fail(function (xhr) {
+            $('#logBox').text((xhr.responseJSON && xhr.responseJSON.message) || '读取日志失败');
+        });
+    }
+
+    function clearLogType(type) {
+        layer.confirm('确定清空当前日志？清空后不可恢复。', { icon: 3, title: '清空日志', btn: ['清空', '取消'] }, function (i) {
+            layer.close(i);
+            $.post(API + '/' + setSvc.key + '/log/clear', { type: type }, function (res) {
+                if (res && res.code === 0) {
+                    layer.msg(res.message || '日志已清空', { icon: 1, time: 2000 });
+                    loadLogInto(type);
+                } else {
+                    layer.msg((res && res.message) || '清空失败', { icon: 2, time: 3500 });
+                }
+            }).fail(function (xhr) {
+                layer.msg((xhr.responseJSON && xhr.responseJSON.message) || '清空失败', { icon: 2, time: 3500 });
+            });
+        });
+    }
+
+    function pageBinlogs() {
+        $('#setBody').html('<div class="set-bar"><span class="set-file" id="blState">—</span><span style="flex:1"></span>'
+            + '<button type="button" class="layui-btn layui-btn-primary" id="blRefresh"><i class="fa fa-refresh"></i> 刷新</button>'
+            + '<button type="button" class="layui-btn layui-btn-primary" id="blPurge" data-permission="cmspro.vhost.service.operate">清理旧日志</button>'
+            + '<button type="button" class="layui-btn" id="blToggle" data-permission="cmspro.vhost.service.operate">开启</button></div>'
+            + '<div id="blBox"><div class="set-empty">加载中…</div></div>'
+            + '<div class="set-note">删除某个日志会连同它之前的日志一起清理（PURGE BINARY LOGS TO 语义），无法用于时间点恢复。</div>');
+        $('#blRefresh').on('click', loadBinlogs);
+        $('#blPurge').on('click', purgeBinlogs);
+        $('#blToggle').on('click', function () { toggleBinlog(!$('#blToggle').data('enable')); });
+        loadBinlogs();
+    }
+
+    function pageMemGuard() {
+        $('#setBody').html('<div class="set-sub">内存保护<span class="tip" id="mgTip"></span><span class="rt">'
+            + '<button type="button" class="layui-btn layui-btn-primary" id="mgRefresh"><i class="fa fa-refresh"></i> 刷新</button>'
+            + '<button type="button" class="layui-btn" id="mgToggle" data-permission="cmspro.vhost.service.operate">开启</button>'
+            + '</span></div><div id="mgBox"><div class="set-empty">加载中…</div></div>'
+            + '<div class="set-note">开启后 mysqld 会被标记为「尽量避免被系统 OOM 杀死」。内存严重不足时系统仍可能强制终止，请同时关注整机内存水位。</div>');
+        $('#mgRefresh').on('click', loadMemGuard);
+        $('#mgToggle').on('click', toggleMemGuard);
+        loadMemGuard();
+    }
+
+    function pageNginxStatus() {
+        $('#setBody').html('<div class="set-sub">运行状态<span class="tip">stub_status 只监听 127.0.0.1:18081，不对外暴露</span><span class="rt">'
+            + '<button type="button" class="layui-btn layui-btn-primary" id="nsRefresh"><i class="fa fa-refresh"></i> 刷新</button>'
+            + '<button type="button" class="layui-btn" id="nsToggle" data-permission="cmspro.vhost.service.operate">开启</button></span></div>'
+            + '<div id="nsBox"><div class="set-empty">加载中…</div></div>'
+            + '<div class="set-sub" style="margin-top:14px;">进程与资源</div><div id="ngRes"><div class="set-empty">加载中…</div></div>');
+        $('#nsRefresh').on('click', function () { loadNginxStatus(); loadNginxRes(); });
+        $('#nsToggle').on('click', function () { toggleNginxStatus(!$('#nsToggle').data('enable')); });
+        loadNginxStatus();
+        loadNginxRes();
+    }
+
+    function loadNginxRes() {
+        $.get(API + '/nginx/load', function (res) {
+            if (!res || res.code !== 0) {
+                $('#ngRes').html('<div class="set-empty" style="color:#f53f3f;">' + esc((res && res.message) || '读取失败') + '</div>');
+                return;
+            }
+            var d = res.data || {};
+            var rows = [
+                ['Worker 进程数', d.processes === undefined ? '—' : d.processes],
+                ['内存占用', d.memory_mb === undefined ? '—' : fmtBytes(Number(d.memory_mb) * 1048576)]
+            ];
+            var st = d.status || {};
+            Object.keys(st).forEach(function (k) { rows.push([k, st[k]]); });
+            var html = '<div class="kv-table">';
+            rows.forEach(function (r) {
+                html += '<div class="row"><div class="k">' + esc(r[0]) + '</div><div class="v">' + esc(r[1]) + '</div></div>';
+            });
+            $('#ngRes').html(html + '</div>');
+        }).fail(function (xhr) {
+            $('#ngRes').html('<div class="set-empty" style="color:#f53f3f;">' + esc((xhr.responseJSON && xhr.responseJSON.message) || '读取失败') + '</div>');
+        });
+    }
+
+    function pageRedisLoad() {
+        $('#setBody').html('<div class="set-bar"><button type="button" class="layui-btn layui-btn-primary" id="loadRefresh"><i class="fa fa-refresh"></i> 刷新</button>'
+            + '<span class="set-file" id="loadTime"></span></div>'
+            + '<div id="loadBox"><div class="set-empty">加载中…</div></div>');
+        $('#loadRefresh').on('click', loadLoad);
+        loadLoad();
+    }
+
+    function pagePersist() {
+        $('#setBody').html('<div id="paramBox"><div class="set-empty">加载中…</div></div>'
+            + '<ul class="set-notes"><li>RDB 快照可配置多条 save 规则，格式：秒数 变更次数，多组用空格分隔。</li>'
+            + '<li>开启 AOF 后会以追加方式记录写命令，恢复更完整但占用更多磁盘。</li>'
+            + '<li>修改持久化配置需重启 Redis 生效，缓存的会话数据可能短暂不可用。</li></ul>');
+        loadParams('持久化');
+        $('#setBody').append('<div class="set-note">符合任意一个 RDB 条件即会触发一次快照；关闭快照可将 save 置空。</div>');
+    }
+
+    function pageRedisAdmin() {
+        var dbOpts = '';
+        for (var i = 0; i < 16; i++) { dbOpts += '<option value="' + i + '">db' + i + '</option>'; }
+        $('#setBody').html('<div class="set-bar">'
+            + '<select class="layui-input" id="rkDb" style="width:110px;">' + dbOpts + '</select>'
+            + '<input class="layui-input" id="rkKeyword" style="width:220px;" placeholder="按键名模糊搜索">'
+            + '<button type="button" class="layui-btn" id="rkSearch">搜索</button>'
+            + '<button type="button" class="layui-btn layui-btn-primary" id="rkRefresh"><i class="fa fa-refresh"></i> 刷新</button>'
+            + '<span style="flex:1"></span><span class="set-file" id="rkTotal"></span></div>'
+            + '<div id="rkBox"><div class="set-empty">加载中…</div></div>'
+            + '<div class="set-bar" style="justify-content:flex-end;margin-top:10px;">'
+            + '<button type="button" class="layui-btn layui-btn-primary" id="rkPrev">上一页</button>'
+            + '<button type="button" class="layui-btn layui-btn-primary" id="rkNext">下一页</button></div>');
+        $('#rkDb').val(String(redisDb));
+        $('#rkSearch').on('click', function () { redisKeyword = String($('#rkKeyword').val() || ''); redisPage = 1; loadRedisKeys(); });
+        $('#rkKeyword').on('keydown', function (e) { if (e.key === 'Enter') { $('#rkSearch').click(); } });
+        $('#rkRefresh').on('click', function () { redisPage = 1; loadRedisKeys(); });
+        $('#rkDb').on('change', function () { redisDb = parseInt($(this).val(), 10) || 0; redisPage = 1; loadRedisKeys(); });
+        $('#rkPrev').on('click', function () { if (redisPage > 1) { redisPage--; loadRedisKeys(); } });
+        $('#rkNext').on('click', function () { redisPage++; loadRedisKeys(); });
+        loadRedisKeys();
+    }
+
+    function loadRedisKeys() {
+        $('#rkBox').html('<div class="set-empty">加载中…</div>');
+        $.get(REDIS_API + '/keys', { db: redisDb, keyword: redisKeyword, page: redisPage, per_page: 20 }, function (res) {
+            if (!res || res.code !== 0) {
+                $('#rkBox').html('<div class="set-empty" style="color:#f53f3f;">' + esc((res && res.message) || '读取键列表失败') + '</div>');
+                return;
+            }
+            var d = res.data || {};
+            var items = d.items || [];
+            var total = Number(d.total || 0);
+            $('#rkTotal').text('共 ' + total + ' 个键' + (d.truncated ? '（已截断，仅扫描前 5000 个）' : '') + ' · 第 ' + redisPage + ' 页');
+            if (!items.length) {
+                $('#rkBox').html('<div class="set-empty">没有匹配的键</div>');
+                return;
+            }
+            var html = '<div class="bt-table">'
+                + '<div class="tr th" style="grid-template-columns:2.2fr .7fr .7fr 1.1fr;"><span>键名</span><span>类型</span><span>TTL</span><span>操作</span></div>';
+            items.forEach(function (it) {
+                var ttl = (it.ttl === -1 || it.ttl === undefined) ? '永久' : (it.ttl + ' 秒');
+                html += '<div class="tr" style="grid-template-columns:2.2fr .7fr .7fr 1.1fr;">'
+                    + '<span style="word-break:break-all;">' + esc(it.key) + '</span>'
+                    + '<span>' + esc(it.type || '—') + '</span><span>' + esc(ttl) + '</span>'
+                    + '<span class="op"><a data-rk-view="' + esc(it.key) + '">查看</a> <a class="danger" data-rk-del="' + esc(it.key) + '">删除</a></span></div>';
+            });
+            $('#rkBox').html(html + '</div>');
+            $('#rkBox').off('click', 'a[data-rk-view]').on('click', 'a[data-rk-view]', function () { redisKeyView($(this).data('rk-view')); });
+            $('#rkBox').off('click', 'a[data-rk-del]').on('click', 'a[data-rk-del]', function () { redisKeyDelete($(this).data('rk-del')); });
+        }).fail(function (xhr) {
+            $('#rkBox').html('<div class="set-empty" style="color:#f53f3f;">' + esc((xhr.responseJSON && xhr.responseJSON.message) || '读取键列表失败') + '</div>');
+        });
+    }
+
+    function redisKeyView(key) {
+        var load = layer.msg('读取…', { icon: 16, time: 0, shade: 0.1 });
+        $.get(REDIS_API + '/keys', { db: redisDb, keyword: key, page: 1, per_page: 100 }, function (res) {
+            layer.close(load);
+            var items = (res && res.data && res.data.items) || [];
+            var hit = null;
+            items.forEach(function (it) { if (it.key === key) { hit = it; } });
+            if (!hit) { layer.msg('键不存在或已过期', { icon: 2 }); return; }
+            layer.open({
+                type: 1,
+                title: '键值 · ' + esc(key),
+                area: ['640px', '420px'],
+                content: '<div style="padding:12px;">'
+                    + '<div class="set-note" style="margin-top:0;">类型 ' + esc(hit.type || '—') + ' · TTL ' + esc(hit.ttl) + '</div>'
+                    + '<div class="red-note" id="rkWarn" style="display:none;">值超过面板回读长度（200 字符），已截断显示；为避免覆盖原数据，此键禁止在线保存。</div>'
+                    + '<textarea class="set-editor" id="rkValue" style="height:220px;" spellcheck="false"></textarea>'
+                    + '<div class="set-bar" style="margin-top:10px;justify-content:flex-end;">'
+                    + '<button type="button" class="layui-btn layui-btn-primary" id="rkvClose">关闭</button>'
+                    + '<button type="button" class="layui-btn" id="rkvSave" data-permission="cmspro.vhost.service.operate">保存</button></div></div>',
+                success: function (layero) {
+                    var val = hit.value === undefined ? '' : String(hit.value);
+                    layero.find('#rkValue').val(val);
+                    if (val.length >= 200) {
+                        layero.find('#rkWarn').show();
+                        layero.find('#rkvSave').addClass('layui-btn-disabled').prop('disabled', true);
+                    }
+                    layero.find('#rkvClose').on('click', function () { layer.closeAll(); });
+                    layero.find('#rkvSave').on('click', function () {
+                        $.post(REDIS_API + '/key/update', { db: redisDb, key: key, value: layero.find('#rkValue').val() }, function (r2) {
+                            if (r2 && r2.code === 0) { layer.msg('已更新', { icon: 1 }); loadRedisKeys(); } else { layer.msg((r2 && r2.message) || '更新失败', { icon: 2 }); }
+                        }).fail(function (xhr) { layer.msg((xhr.responseJSON && xhr.responseJSON.message) || '更新失败', { icon: 2 }); });
+                    });
+                    setTimeout(hidePermButtons, 30);
+                }
+            });
+        }).fail(function (xhr) {
+            layer.close(load);
+            layer.msg((xhr.responseJSON && xhr.responseJSON.message) || '读取失败', { icon: 2 });
+        });
+    }
+
+    function redisKeyDelete(key) {
+        layer.confirm('删除键「' + esc(key) + '」？删除后不可恢复。', { icon: 3, title: '删除键', btn: ['删除', '取消'] }, function (i) {
+            layer.close(i);
+            $.post(REDIS_API + '/key/delete', { db: redisDb, key: key }, function (res) {
+                if (res && res.code === 0) { layer.msg(res.message || '已删除', { icon: 1 }); loadRedisKeys(); } else { layer.msg((res && res.message) || '删除失败', { icon: 2 }); }
+            }).fail(function (xhr) { layer.msg((xhr.responseJSON && xhr.responseJSON.message) || '删除失败', { icon: 2 }); });
+        });
+    }
+
+    function pageExts() {
+        $('#setBody').html('<div class="ext-chips" id="extTabs">'
+            + '<button type="button" data-t="list" class="' + (extTab === 'list' ? 'on' : '') + '">安装列表</button>'
+            + '<button type="button" data-t="installed" class="' + (extTab === 'installed' ? 'on' : '') + '">已安装扩展</button>'
+            + '<button type="button" data-t="pecl" class="' + (extTab === 'pecl' ? 'on' : '') + '">pecl扩展安装</button>'
+            + '</div><div id="extsPane"><div class="set-empty">加载中…</div></div>');
+        $('#extTabs').on('click', 'button', function () {
+            extTab = String($(this).data('t'));
+            $('#extTabs button').removeClass('on');
+            $(this).addClass('on');
+            renderExtensionTable();
+        });
+        loadExtensions();
+    }
+
+    function pageFpmConfig() {
+        $('#setBody').html('<div class="set-sub">FPM 配置文件</div>'
+            + '<div class="set-note">面板当前把 PHP 主配置（php.ini）放在「配置文件」页维护；php-fpm.conf 的池参数尚未由面板接管，请到服务器上编辑：</div>'
+            + '<div class="kv-table"><div class="row"><div class="k">配置文件</div><div class="v">/etc/php-fpm.d/www.conf 或 /www/server/php/{版本}/etc/php-fpm.conf</div></div>'
+            + '<div class="row"><div class="k">面板主配置</div><div class="v">' + esc((setDetail && setDetail.config_file) || '—') + '</div></div></div>'
+            + '<ul class="set-notes"><li>修改 php-fpm.conf 后需重载 PHP-FPM 生效。</li><li>池参数（max_children 等）可在「性能调整」页查看建议值。</li></ul>');
+    }
+
+    function pageDfns() {
+        $('#setBody').html('<div class="set-sub">禁用函数<span class="tip">禁用后站点脚本无法调用这些函数，可提升环境安全性</span></div>'
+            + '<div id="dfnsPane"><div class="set-empty">加载中…</div></div>');
+        loadDisableFunctions();
+    }
+
+    function pageFpmParams() {
+        var fields = [
+            ['并发方案', 'select', '按内存规格生成建议值'],
+            ['连接方式', 'select', 'tcp / unix socket'],
+            ['连接信息', 'text', '监听地址与端口'],
+            ['运行模式', 'select', 'static / dynamic / ondemand'],
+            ['max_children', 'number', 'FPM 最大子进程数'],
+            ['start_servers', 'number', '动态模式起始进程数'],
+            ['min_spare_servers', 'number', '最少空闲进程数'],
+            ['max_spare_servers', 'number', '最多空闲进程数']
+        ];
+        var html = '<div class="set-sub">性能调整<span class="tip">当前面板尚未接管 php-fpm.conf 池参数</span></div>'
+            + '<div class="set-note" style="color:#f53f3f;">面板当前版本通过「配置文件」维护 php.ini；php-fpm.conf 的池参数暂未开放在线修改，下列为宝塔同款表单的建议参考值，实际修改请到 FPM配置文件 页手动编辑。</div>'
+            + '<div class="set-form">';
+        fields.forEach(function (f) {
+            var ctrl;
+            if (f[1] === 'select') {
+                ctrl = '<select class="layui-input" disabled><option>（未接管）</option></select>';
+            } else if (f[1] === 'number') {
+                ctrl = '<input class="layui-input" type="number" disabled placeholder="—">';
+            } else {
+                ctrl = '<input class="layui-input" disabled placeholder="—">';
+            }
+            html += '<div class="set-field"><div class="k"><span>' + esc(f[0]) + '</span><i class="fa fa-question-circle field-tips" data-tip="' + esc(f[2]) + '"></i></div><div class="v">' + ctrl + '</div></div>';
+        });
+        html += '</div><ul class="set-notes">'
+            + '<li>max_children 建议按「可用内存 / 单进程内存」估算，单进程约 40~80MB。</li>'
+            + '<li>dynamic 模式适合访问波动较大的站点，static 模式适合稳定高并发。</li>'
+            + '<li>unix socket 比 tcp 少一次网络栈开销，但只能本机使用。</li>'
+            + '<li>修改池参数后需重载 PHP-FPM，站点会短暂中断。</li></ul>';
+        $('#setBody').html(html);
+        $('#setBody').off('mouseenter mouseleave', '.field-tips')
+            .on('mouseenter', '.field-tips', function () {
+                layer.tips($(this).data('tip'), this, { tips: [3, '#1f2329'], time: 0, maxWidth: 260 });
+            })
+            .on('mouseleave', '.field-tips', function () { layer.closeAll('tips'); });
+    }
+
+    function pagePhpLoad() {
+        $('#setBody').html('<div class="set-sub">负载状态<span class="tip">直接读取 php-fpm status，无需开放外网</span><span class="rt">'
+            + '<button type="button" class="layui-btn layui-btn-primary" id="fpmRefresh"><i class="fa fa-refresh"></i> 刷新</button></span></div>'
+            + '<div id="fpmBox"><div class="set-empty">加载中…</div></div>');
+        $('#fpmRefresh').on('click', loadFpmStatus);
+        loadFpmStatus();
+    }
+
+    function pageSession() {
+        $('#setBody').html('<div class="set-sub">Session 存储<span class="tip">存储模式为 files 时使用本地目录</span></div>'
+            + '<div id="paramBox"><div class="set-empty">加载中…</div></div>'
+            + '<div class="set-sub">清理 Session 文件<span class="tip" id="sessTip"></span></div>'
+            + '<div class="set-bar"><button type="button" class="layui-btn layui-btn-primary" id="sessClear" data-permission="cmspro.vhost.service.operate"><i class="fa fa-eraser"></i> 清理过期会话</button></div>'
+            + '<div id="sessBox"><div class="set-empty">加载中…</div></div>'
+            + '<ul class="set-notes"><li>只清理超过会话有效期的文件，仍活跃的登录会话不受影响。</li>'
+            + '<li>存储模式改为 redis / memcached 时，链接地址、端口、密码需在「配置文件」中维护。</li>'
+            + '<li>修改存储模式会重启 PHP，站点短暂中断。</li></ul>');
+        $('#sessClear').on('click', clearSession);
+        loadParams('会话');
+        loadSession();
+    }
+
+    function pagePhpInfo() {
+        $('#setBody').html('<div class="set-bar"><button type="button" class="layui-btn layui-btn-primary" id="piFull"><i class="fa fa-info-circle"></i> 查看完整 phpinfo</button>'
+            + '<button type="button" class="layui-btn layui-btn-primary" id="piRefresh"><i class="fa fa-refresh"></i> 刷新</button></div>'
+            + '<div id="piBox"><div class="set-empty">加载中…</div></div>');
+        $('#piFull').on('click', showPhpInfo);
+        $('#piRefresh').on('click', loadPhpInfo);
+        loadPhpInfo();
+    }
+
+    function loadPhpInfo() {
+        $('#piBox').html('<div class="set-empty">加载中…</div>');
+        $.get(API + '/php/info', function (res) {
+            if (!res || res.code !== 0) {
+                $('#piBox').html('<div class="set-empty" style="color:#f53f3f;">' + esc((res && res.message) || '读取 phpinfo 失败') + '</div>');
+                return;
+            }
+            var d = res.data || {};
+            $.get(API + '/php/extensions', function (r2) {
+                var loaded = {};
+                ((r2 && r2.data && r2.data.items) || []).forEach(function (it) { if (it.loaded) { loaded[String(it.name).toLowerCase()] = true; } });
+                var groups = [
+                    ['缓存器', ['opcache', 'xcache', 'apc', 'redis', 'memcache', 'memcached']],
+                    ['加密解密库', ['openssl', 'sodium', 'mcrypt']],
+                    ['数据库驱动', ['pdo_mysql', 'mysqli', 'pdo_sqlite', 'pdo_pgsql', 'pgsql']]
+                ];
+                var html = '<div class="kv-table">';
+                [['PHP版本', d.version || '—'], ['安装位置', d.extension_dir || '—'], ['php.ini', d.ini || '—'], ['已加载配置', '见完整 phpinfo']].forEach(function (r) {
+                    html += '<div class="row"><div class="k">' + esc(r[0]) + '</div><div class="v">' + esc(r[1]) + '</div></div>';
+                });
+                html += '</div><div class="pi-grid" style="margin-top:12px;">';
+                groups.forEach(function (g) {
+                    html += '<div class="pi-card"><div class="hd">' + esc(g[0]) + '</div>';
+                    g[1].forEach(function (n) {
+                        var on = !!loaded[n];
+                        html += '<div class="it"><span>' + esc(n) + '</span><span class="' + (on ? 'yes' : 'no') + '">' + (on ? 'yes' : 'no') + '</span></div>';
+                    });
+                    html += '</div>';
+                });
+                html += '</div>';
+                $('#piBox').html(html);
+            });
+        }).fail(function (xhr) {
+            $('#piBox').html('<div class="set-empty" style="color:#f53f3f;">' + esc((xhr.responseJSON && xhr.responseJSON.message) || '读取 phpinfo 失败') + '</div>');
+        });
+    }
+
+    function showConfigBackups() {
+        layer.open({
+            type: 1,
+            title: '历史配置文件 · ' + esc(setSvc.label),
+            area: ['620px', '460px'],
+            content: '<div id="bkBox" style="padding:14px;"><div class="set-empty">加载中…</div></div>',
+            success: function () {
+                $.get(API + '/' + setSvc.key + '/config/backups', function (res) {
+                    if (!res || res.code !== 0) {
+                        $('#bkBox').html('<div class="set-empty" style="color:#f53f3f;">' + esc((res && res.message) || '读取历史文件失败') + '</div>');
+                        return;
+                    }
+                    var d = res.data || {};
+                    var items = d.items || [];
+                    if (!items.length) {
+                        $('#bkBox').html('<div class="set-empty">暂无历史文件；保存配置后会自动生成备份。</div>');
+                        return;
+                    }
+                    var html = '<div class="set-note" style="margin-top:0;">共 ' + items.length + ' 个备份，恢复前面板会再备份一次当前文件。</div><div class="bt-table">'
+                        + '<div class="tr th" style="grid-template-columns:1fr 120px 110px;"><span>文件名</span><span>大小</span><span>操作</span></div>';
+                    items.forEach(function (it) {
+                        html += '<div class="tr" style="grid-template-columns:1fr 120px 110px;">'
+                            + '<span style="word-break:break-all;">' + esc(it.name) + '</span>'
+                            + '<span>' + fmtBytes(it.size || 0) + '</span>'
+                            + '<span class="op"><a data-bk="' + esc(it.name) + '">恢复</a></span></div>';
+                    });
+                    $('#bkBox').html(html + '</div>');
+                    $('#bkBox').off('click', 'a[data-bk]').on('click', 'a[data-bk]', function () {
+                        var name = $(this).data('bk');
+                        layer.confirm('用「' + esc(name) + '」覆盖当前配置并重载服务？', { icon: 3, title: '恢复配置', btn: ['恢复', '取消'] }, function (i) {
+                            layer.close(i);
+                            var load = layer.msg('正在恢复…', { icon: 16, time: 0, shade: 0.1 });
+                            $.post(API + '/' + setSvc.key + '/config/restore', { backup: name, reload: 1 }, function (r2) {
+                                layer.close(load);
+                                if (r2 && r2.code === 0) {
+                                    layer.msg(r2.message || '已恢复', { icon: 1, time: 2500 });
+                                    if ($('#cfgContent').length) { loadConfig(); }
+                                    loadDetail();
+                                } else {
+                                    layer.msg((r2 && r2.message) || '恢复失败', { icon: 2, time: 6000 });
+                                }
+                            }).fail(function (xhr) {
+                                layer.close(load);
+                                layer.msg((xhr.responseJSON && xhr.responseJSON.message) || '恢复失败', { icon: 2, time: 6000 });
+                            });
+                        });
+                    });
+                }).fail(function (xhr) {
+                    $('#bkBox').html('<div class="set-empty" style="color:#f53f3f;">' + esc((xhr.responseJSON && xhr.responseJSON.message) || '读取历史文件失败') + '</div>');
+                });
+            }
+        });
+    }    function loadDetail(cb) {
+        if (!setSvc) { return; }
         $.get(API + '/' + setSvc.key + '/detail', function (res) {
             if (!res || res.code !== 0) {
                 $('#setInfo').html('<div class="set-empty" style="color:#f53f3f;">' + esc((res && res.message) || '读取服务信息失败') + '</div>');
+                if (typeof cb === 'function') { cb(); }
                 return;
             }
             setDetail = res.data || {};
@@ -555,26 +1282,26 @@ layui.use(['layer', 'jquery', 'element'], function () {
                 ['配置文件', d.config_file || '—'],
                 ['数据目录', d.data_dir || '—']
             ];
-            var html = '<div class="set-grid">';
+            var html = '<div class="kv-table">';
             rows.forEach(function (r) {
-                html += '<div class="set-item"><div class="k">' + esc(r[0]) + '</div><div class="v">' + esc(r[1]) + '</div></div>';
+                html += '<div class="row"><div class="k">' + esc(r[0]) + '</div><div class="v">' + esc(r[1]) + '</div></div>';
             });
             html += '</div>';
 
             var logs = Array.isArray(d.logs) ? d.logs : [];
             if (logs.length) {
-                html += '<div class="set-note" style="margin-top:14px;">日志文件</div><div class="set-grid">';
+                html += '<div class="set-sub" style="margin-top:14px;">日志文件</div><div class="kv-table">';
                 logs.forEach(function (l) {
-                    html += '<div class="set-item"><div class="k">' + esc(l.label || l.key) + (l.exists ? '' : ' · 尚未生成') + '</div><div class="v">' + esc(l.path || '') + '</div></div>';
+                    html += '<div class="row"><div class="k">' + esc(l.label || l.key) + (l.exists ? '' : ' · 尚未生成') + '</div><div class="v">' + esc(l.path || '') + '</div></div>';
                 });
                 html += '</div>';
-                var opts = '';
-                logs.forEach(function (l) { opts += '<option value="' + esc(l.key) + '">' + esc(l.label || l.key) + '</option>'; });
-                $('#logType').html(opts);
             }
             $('#setInfo').html(html);
+            if ($('#setTopline').length) { $('#setTopline').replaceWith(toplineHtml()); }
+            if (typeof cb === 'function') { cb(); }
         }).fail(function (xhr) {
             $('#setInfo').html('<div class="set-empty" style="color:#f53f3f;">' + esc((xhr.responseJSON && xhr.responseJSON.message) || '读取服务信息失败') + '</div>');
+            if (typeof cb === 'function') { cb(); }
         });
     }
 
@@ -587,6 +1314,7 @@ layui.use(['layer', 'jquery', 'element'], function () {
                 var d = res.data || {};
                 $('#cfgContent').val(d.content || '');
                 $('#cfgFile').text((d.file || '') + (d.mtime ? ' · ' + d.mtime : ''));
+                updateCfgNums();
             } else {
                 $('#cfgContent').val('').attr('placeholder', (res && res.message) || '读取配置失败');
                 layer.msg((res && res.message) || '读取配置失败', { icon: 2, time: 3500 });
@@ -624,27 +1352,6 @@ layui.use(['layer', 'jquery', 'element'], function () {
                 layer.close(load);
                 layer.msg((xhr.responseJSON && xhr.responseJSON.message) || '保存失败', { icon: 2, time: 6000 });
             });
-        });
-    }
-
-    function loadLog() {
-        if (!setSvc) { return; }
-        var type = $('#logType').val() || '';
-        var lines = parseInt($('#logLines').val(), 10) || 200;
-        $('#logBox').text('加载中…');
-        $.get(API + '/' + setSvc.key + '/log', { type: type, lines: lines }, function (res) {
-            if (res && res.code === 0) {
-                var d = res.data || {};
-                $('#logFile').text(d.file || '');
-                $('#logBox').text(d.content || '（空）');
-                var box = $('#logBox')[0];
-                if (box) { box.scrollTop = box.scrollHeight; }
-            } else {
-                $('#logFile').text('');
-                $('#logBox').text((res && res.message) || '读取日志失败');
-            }
-        }).fail(function (xhr) {
-            $('#logBox').text((xhr.responseJSON && xhr.responseJSON.message) || '读取日志失败');
         });
     }
 
@@ -706,24 +1413,6 @@ layui.use(['layer', 'jquery', 'element'], function () {
         if (n >= 1048576) { return (n / 1048576).toFixed(2) + ' MB'; }
         if (n >= 1024) { return (n / 1024).toFixed(1) + ' KB'; }
         return n + ' B';
-    }
-
-    function clearLog() {
-        if (!setSvc) { return; }
-        var type = $('#logType').val() || '';
-        layer.confirm('确定清空「' + esc(setSvc.label) + '」的当前日志？清空后不可恢复。', { icon: 3, title: '清空日志', btn: ['清空', '取消'] }, function (i) {
-            layer.close(i);
-            $.post(API + '/' + setSvc.key + '/log/clear', { type: type }, function (res) {
-                if (res && res.code === 0) {
-                    layer.msg((res.message) || '日志已清空', { icon: 1, time: 2200 });
-                    loadLog();
-                } else {
-                    layer.msg((res && res.message) || '清空失败', { icon: 2, time: 3500 });
-                }
-            }).fail(function (xhr) {
-                layer.msg((xhr.responseJSON && xhr.responseJSON.message) || '清空失败', { icon: 2, time: 3500 });
-            });
-        });
     }
 
     function loadMemGuard() {
@@ -942,7 +1631,7 @@ layui.use(['layer', 'jquery', 'element'], function () {
         });
     }
 
-    function loadParams() {
+    function loadParams(group) {
         if (!setSvc) { return; }
         var box = $('#paramBox');
         box.html('<div class="set-empty">加载中…</div>');
@@ -951,10 +1640,97 @@ layui.use(['layer', 'jquery', 'element'], function () {
                 box.html('<div class="set-empty" style="color:#f53f3f;">' + esc((res && res.message) || '读取参数失败') + '</div>');
                 return;
             }
-            renderParams(res.data || {});
+            renderParams(res.data || {}, group || '');
         }).fail(function (xhr) {
             box.html('<div class="set-empty" style="color:#f53f3f;">' + esc((xhr.responseJSON && xhr.responseJSON.message) || '读取参数失败') + '</div>');
         });
+    }
+
+    // 上传限制 / 超时限制：只取指定 key，按数字 + 单位展示
+    function loadParamsKeys(keys, unit) {
+        if (!setSvc) { return; }
+        var box = $('#paramBox');
+        box.html('<div class="set-empty">加载中…</div>');
+        $.get(API + '/' + setSvc.key + '/params', function (res) {
+            if (!res || res.code !== 0) {
+                box.html('<div class="set-empty" style="color:#f53f3f;">' + esc((res && res.message) || '读取参数失败') + '</div>');
+                return;
+            }
+            var items = ((res.data && res.data.items) || []).filter(function (p) { return keys.indexOf(p.key) >= 0; });
+            var html = '<div class="set-form">';
+            items.forEach(function (p) {
+                var raw = String(p.value === undefined || p.value === null ? '' : p.value);
+                var num = raw.replace(/[^\d.-]/g, '');
+                if (unit === 'M') { num = String(Math.max(0, Math.round(parseSizeText(raw) / 1048576))); }
+                var tip = p.tip ? '<i class="fa fa-question-circle field-tips" data-tip="' + esc(p.tip) + '"></i>' : '';
+                html += '<div class="set-field"><div class="k"><span>' + esc(p.label) + '</span>' + (p.unit ? '<span class="unit">（' + esc(p.unit) + '）</span>' : '') + tip + '</div>'
+                    + '<div class="v" style="display:flex;align-items:center;gap:8px;">'
+                    + '<input class="layui-input set-param" style="width:160px;" data-key="' + esc(p.key) + '"' + (unit ? ' data-unit="' + unit + '"' : '') + ' value="' + esc(num) + '">'
+                    + (unit ? '<span style="font-size:12px;color:#86909c;">' + esc(unit) + 'B</span>' : '')
+                    + '</div></div>';
+            });
+            html += '</div><div class="set-actions">'
+                + '<button type="button" class="layui-btn" id="paramSaveReload" data-permission="cmspro.vhost.service.operate">保存</button>'
+                + '<span class="set-file" style="align-self:center;">保存后会重载 PHP，站点短暂中断</span></div>';
+            box.html(html);
+            box.off('mouseenter mouseleave', '.field-tips')
+                .on('mouseenter', '.field-tips', function () {
+                    var tip = $(this).data('tip');
+                    if (tip) { layer.tips(tip, this, { tips: [3, '#1f2329'], time: 0, maxWidth: 260 }); }
+                })
+                .on('mouseleave', '.field-tips', function () { layer.closeAll('tips'); });
+            $('#paramSaveReload').on('click', function () { saveParams(true); });
+            setTimeout(hidePermButtons, 30);
+        }).fail(function (xhr) {
+            box.html('<div class="set-empty" style="color:#f53f3f;">' + esc((xhr.responseJSON && xhr.responseJSON.message) || '读取参数失败') + '</div>');
+        });
+    }
+
+    // MySQL 优化方案：按内存规格套用建议值（经验值，保存后重启生效）
+    function applyMysqlPreset(gb) {
+        var mb = gb * 1024;
+        var map = {
+            innodb_buffer_pool_size: Math.round(mb / 2) + 'M',
+            key_buffer_size: Math.min(256, Math.max(32, Math.round(mb / 16))) + 'M',
+            tmp_table_size: Math.min(64, Math.max(16, Math.round(mb / 64))) + 'M',
+            innodb_log_buffer_size: Math.min(64, Math.max(8, Math.round(mb / 128))) + 'M',
+            max_allowed_packet: '64M',
+            sort_buffer_size: '512K',
+            read_buffer_size: '512K',
+            read_rnd_buffer_size: '512K',
+            join_buffer_size: '512K',
+            thread_stack: '256K',
+            binlog_cache_size: '32K',
+            table_open_cache: gb >= 8 ? 2048 : (gb >= 4 ? 1024 : 512),
+            thread_cache_size: gb >= 8 ? 128 : 64,
+            max_connections: 300
+        };
+        Object.keys(map).forEach(function (k) {
+            var el = $('#paramBox .set-param[data-key="' + k + '"]');
+            if (el.length) { el.val(map[k]); }
+        });
+        updateMemEstimate();
+    }
+
+    function parseSizeText(v) {
+        var m = String(v || '').trim().toUpperCase().match(/^([\d.]+)\s*([KMGT]?)/);
+        if (!m) { return 0; }
+        var n = parseFloat(m[1]) || 0;
+        var unit = { K: 1024, M: 1048576, G: 1073741824, T: 1099511627776 }[m[2]] || 1;
+        return n * unit;
+    }
+
+    function updateMemEstimate() {
+        var sum = 0;
+        var perConn = ['sort_buffer_size', 'read_buffer_size', 'read_rnd_buffer_size', 'join_buffer_size', 'binlog_cache_size'];
+        $('#paramBox .set-param').each(function () {
+            var key = String($(this).data('key'));
+            if (perConn.indexOf(key) >= 0) { sum += parseSizeText($(this).val()) * 300; return; }
+            if (['innodb_buffer_pool_size', 'key_buffer_size', 'tmp_table_size', 'innodb_log_buffer_size', 'thread_stack', 'max_allowed_packet'].indexOf(key) >= 0) {
+                sum += parseSizeText($(this).val());
+            }
+        });
+        $('#memEst').text('预计最大使用内存约 ' + fmtBytes(sum));
     }
 
     function paramField(p) {
@@ -971,22 +1747,19 @@ layui.use(['layer', 'jquery', 'element'], function () {
                 + (p.type === 'number' ? ' type="number"' : '') + '>';
         }
         var unit = p.unit ? ' <span class="unit">（' + esc(p.unit) + '）</span>' : '';
-        var tip = p.tip ? ' <i class="fa fa-question-circle" title="' + esc(p.tip) + '"></i>' : '';
-        return '<div class="set-field"><div class="k">' + esc(p.label) + unit + tip + '</div><div class="v">' + ctrl + '</div></div>';
+        var tip = p.tip ? ' <i class="fa fa-question-circle field-tips" data-tip="' + esc(p.tip) + '"></i>' : '';
+        return '<div class="set-field"><div class="k"><span>' + esc(p.label) + '</span>' + unit + tip + '</div><div class="v">' + ctrl + '</div></div>';
     }
 
-    function renderParams(d) {
-        var items = d.items || [];
+    function renderParams(d, group) {
+        var want = group ? String(group).split(',') : [];
+        var items = (d.items || []).filter(function (p) { return !want.length || want.indexOf(p.group) >= 0; });
         var html = '';
-        if (setSvc.key === 'mysql' || setSvc.key === 'redis') {
-            var port = setDetail && setDetail.port ? String(setDetail.port) : '';
-            html += '<div class="set-sub">监听端口<span class="tip">修改后面板会同步自身配置并重启服务</span></div>'
-                + '<div class="set-bar"><input class="layui-input" id="portInput" style="width:140px;" value="' + esc(port) + '">'
-                + '<button type="button" class="layui-btn" id="portSave" data-permission="cmspro.vhost.service.operate"><i class="fa fa-exchange"></i> 保存端口</button>'
-                + '<span class="set-file">' + esc(d.file || '') + '</span></div>';
+        if (!items.length) {
+            html += '<div class="set-empty">面板没有返回该分组的参数</div>';
         }
-        var groups = [];
         var map = {};
+        var groups = [];
         items.forEach(function (p) {
             var g = p.group || '参数';
             if (!map[g]) { map[g] = []; groups.push(g); }
@@ -997,120 +1770,58 @@ layui.use(['layer', 'jquery', 'element'], function () {
             map[g].forEach(function (p) { html += paramField(p); });
             html += '</div>';
         });
-        if (groups.length) {
+        if (items.length) {
+            var reloadLabel = (setSvc.key === 'mysql') ? '保存并重启数据库' : (setSvc.key === 'redis' ? '保存并重启服务' : '保存并重载');
             html += '<div class="set-actions">'
-                + '<button type="button" class="layui-btn layui-btn-primary" id="paramSave" data-permission="cmspro.vhost.service.operate"><i class="fa fa-save"></i> 仅保存</button>'
-                + '<button type="button" class="layui-btn" id="paramSaveReload" data-permission="cmspro.vhost.service.operate"><i class="fa fa-check"></i> 保存并重载</button>'
-                + '<span class="set-file" style="align-self:center;">保存前面板会备份原配置并做语法校验，失败自动回滚</span>'
+                + '<button type="button" class="layui-btn layui-btn-primary" id="paramSave" data-permission="cmspro.vhost.service.operate">仅保存</button>'
+                + '<button type="button" class="layui-btn" id="paramSaveReload" data-permission="cmspro.vhost.service.operate">' + reloadLabel + '</button>'
+                + '<span class="set-file" style="align-self:center;">' + esc(d.file || '') + '</span>'
                 + '</div>';
         }
-
-        if (setSvc.key === 'nginx') {
-            html += '<div class="set-sub">连接统计<span class="tip">stub_status 只监听 127.0.0.1:18081，不对外暴露</span><span class="rt">'
-                + '<button type="button" class="layui-btn layui-btn-primary" id="nsRefresh"><i class="fa fa-refresh"></i> 刷新</button>'
-                + '<button type="button" class="layui-btn" id="nsToggle" data-permission="cmspro.vhost.service.operate">开启</button>'
-                + '</span></div><div id="nsBox"><div class="set-empty">加载中…</div></div>';
-        }
-
-        if (setSvc.key === 'mysql') {
-            var dataDir = (setDetail && setDetail.data_dir) ? setDetail.data_dir : '';
-            html += '<div class="set-sub">数据目录<span class="tip">停服后整目录复制，耗时取决于数据量；旧目录会保留</span></div>'
-                + '<div class="set-bar"><input class="layui-input" id="ddPath" style="flex:1;min-width:260px;" placeholder="新的绝对路径，例如 D:/cmspro/mysql-data" value="">'
-                + '<button type="button" class="layui-btn layui-btn-danger" id="ddMigrate" data-permission="cmspro.vhost.service.operate"><i class="fa fa-folder-open"></i> 迁移</button></div>'
-                + '<div class="set-note" style="margin:-4px 0 10px;">当前：' + esc(dataDir || '—') + '</div>';
-        }
-
-        if (setSvc.key === 'mysql') {
-            html += '<div class="set-sub">内存保护<span class="tip" id="mgTip"></span><span class="rt">'
-                + '<button type="button" class="layui-btn layui-btn-primary" id="mgRefresh"><i class="fa fa-refresh"></i> 刷新</button>'
-                + '<button type="button" class="layui-btn" id="mgToggle" data-permission="cmspro.vhost.service.operate">开启</button>'
-                + '</span></div><div id="mgBox"><div class="set-empty">加载中…</div></div>';
-        }
-
-        if (setSvc.key === 'mysql') {
-            html += '<div class="set-sub">二进制日志<span class="tip" id="blState"></span><span class="rt">'
-                + '<button type="button" class="layui-btn layui-btn-primary" id="blRefresh"><i class="fa fa-refresh"></i> 刷新</button>'
-                + '<button type="button" class="layui-btn layui-btn-primary" id="blPurge" data-permission="cmspro.vhost.service.operate"><i class="fa fa-trash"></i> 清理旧日志</button>'
-                + '<button type="button" class="layui-btn" id="blToggle" data-permission="cmspro.vhost.service.operate">开启</button>'
-                + '</span></div><div id="blBox"><div class="set-empty">加载中…</div></div>';
-        }
-
-        if (setSvc.key === 'php') {
-            html += '<div class="set-sub">PHP 扩展<span class="tip">启停会重启 PHP</span><span class="rt">'
-                + '<button type="button" class="layui-btn layui-btn-primary" id="extRefresh"><i class="fa fa-refresh"></i> 刷新</button>'
-                + '</span></div><div class="ext-grid" id="extBox"><div class="set-empty">加载中…</div></div>'
-                + '<div class="set-bar" style="margin-top:8px;"><input class="layui-input" id="extName" style="width:150px;" placeholder="扩展名，如 redis">'
-                + '<input class="layui-input" id="extUrl" style="flex:1;min-width:260px;" placeholder="预编译扩展包地址（dll/so 或 zip/tar.gz）">'
-                + '<button type="button" class="layui-btn layui-btn-primary" id="extInstall" data-permission="cmspro.vhost.service.operate"><i class="fa fa-cloud-download"></i> 安装扩展包</button></div>'
-                + '<div class="set-note" style="margin:-2px 0 10px;">只安装预编译包，不做源码编译；扩展必须匹配当前 PHP 8.3 的线程安全与架构。</div>';
-            if (!setDetail || setDetail.os !== 'windows') {
-                html += '<div class="set-sub">FPM 状态<span class="tip">直接读取 php-fpm status，无需开放外网</span><span class="rt">'
-                    + '<button type="button" class="layui-btn layui-btn-primary" id="fpmRefresh"><i class="fa fa-refresh"></i> 刷新</button>'
-                    + '</span></div><div id="fpmBox"><div class="set-empty">加载中…</div></div>';
-            }
-            html += '<div class="set-sub">禁用函数<span class="tip">逗号或换行分隔；保存后重启 PHP</span></div>'                + '<textarea class="df-box" id="dfList" placeholder="例如：exec,passthru,shell_exec,system"></textarea>'
-                + '<div class="set-actions"><button type="button" class="layui-btn" id="dfSave" data-permission="cmspro.vhost.service.operate"><i class="fa fa-save"></i> 保存并重启 PHP</button></div>'
-                + '<div class="set-sub">会话<span class="tip" id="sessTip"></span><span class="rt">'
-                + '<button type="button" class="layui-btn layui-btn-primary" id="sessClear" data-permission="cmspro.vhost.service.operate"><i class="fa fa-eraser"></i> 清理过期会话</button>'
-                + '</span></div><div id="sessBox"><div class="set-empty">加载中…</div></div>'
-                + '<div class="set-sub">phpinfo<span class="rt"><button type="button" class="layui-btn layui-btn-primary" id="phpInfoBtn"><i class="fa fa-info-circle"></i> 查看 phpinfo</button></span></div>';
+        if (setSvc.key === 'redis' && group === '性能调整') {
+            html += '<p class="red-note">bind 建议只保留 127.0.0.1；改成 0.0.0.0 会让 Redis 暴露到公网，务必同时设置 requirepass 强密码。</p>';
         }
 
         $('#paramBox').html(html);
 
+        $('#paramBox').off('mouseenter mouseleave', '.field-tips')
+            .on('mouseenter', '.field-tips', function () {
+                var tip = $(this).data('tip');
+                if (!tip) { return; }
+                layer.tips(tip, this, { tips: [3, '#1f2329'], time: 0, maxWidth: 260 });
+            })
+            .on('mouseleave', '.field-tips', function () { layer.closeAll('tips'); });
+
         $('#paramSave').on('click', function () { saveParams(false); });
         $('#paramSaveReload').on('click', function () { saveParams(true); });
-        $('#portSave').on('click', function () { savePort(); });
-        $('#nsRefresh').on('click', loadNginxStatus);
-        $('#nsToggle').on('click', function () { toggleNginxStatus(!$('#nsToggle').data('enable')); });
-        $('#ddMigrate').on('click', migrateDataDir);
-        $('#mgRefresh').on('click', loadMemGuard);
-        $('#mgToggle').on('click', toggleMemGuard);
-        $('#extInstall').on('click', installExtension);
-        $('#fpmRefresh').on('click', loadFpmStatus);
-        $('#blRefresh').on('click', loadBinlogs);
-        $('#blPurge').on('click', purgeBinlogs);
-        $('#blToggle').on('click', function () {
-            var enable = $('#blToggle').data('enable') ? false : true;
-            toggleBinlog(enable);
-        });
-        $('#extRefresh').on('click', loadExtensions);
-        $('#dfSave').on('click', saveDisableFunctions);
-        $('#sessClear').on('click', clearSession);
-        $('#phpInfoBtn').on('click', showPhpInfo);
-
-        if (setSvc.key === 'mysql') { loadBinlogs(); loadMemGuard(); }
-        if (setSvc.key === 'nginx') { loadNginxStatus(); }
-        if (setSvc.key === 'php') {
-            loadExtensions();
-            loadDisableFunctions();
-            loadSession();
-            if (!setDetail || setDetail.os !== 'windows') { loadFpmStatus(); }
-        }
+        if (setSvc.key === 'mysql') { updateMemEstimate(); }
         setTimeout(hidePermButtons, 50);
     }
-
     function collectParams() {
         var values = {};
         $('#paramBox .set-param').each(function () {
-            values[$(this).data('key')] = String($(this).val());
+            var v = String($(this).val());
+            var unit = $(this).data('unit');
+            if (unit && !String(v).trim()) { return; }
+            values[$(this).data('key')] = unit ? (v + unit) : v;
         });
         return values;
     }
 
     function saveParams(reload) {
         if (!setSvc) { return; }
+        var verb = (setSvc.key === 'mysql') ? '重启数据库' : (setSvc.key === 'redis' ? '重启服务' : '重载');
         var tip = reload
-            ? '保存后会立即重载「' + esc(setSvc.label) + '」，相关站点可能短暂中断，确定继续？'
+            ? '保存后会立即' + verb + '「' + esc(setSvc.label) + '」，相关站点可能短暂中断，确定继续？'
             : '确定保存「' + esc(setSvc.label) + '」的参数？';
         layer.confirm(tip, { icon: 3, title: '保存参数', btn: ['确定', '取消'] }, function (i) {
             layer.close(i);
-            var load = layer.msg(reload ? '正在保存并重载…' : '正在保存…', { icon: 16, time: 0, shade: 0.1 });
+            var load = layer.msg(reload ? ('正在保存并' + verb + '…') : '正在保存…', { icon: 16, time: 0, shade: 0.1 });
             $.post(API + '/' + setSvc.key + '/params', { values: collectParams(), reload: reload ? 1 : 0 }, function (res) {
                 layer.close(load);
                 if (res && res.code === 0) {
                     layer.msg((res.message) || '参数已保存', { icon: 1, time: 2500 });
-                    loadParams();
+                    switchPage(setPage || 'params');
                     loadDetail();
                 } else {
                     layer.msg((res && res.message) || '保存失败', { icon: 2, time: 6000 });
@@ -1163,11 +1874,14 @@ layui.use(['layer', 'jquery', 'element'], function () {
                 $('#blBox').html('<div class="set-empty">暂无二进制日志文件</div>');
                 return;
             }
-            var html = '<div class="bl-list">';
+            var html = '<div class="bt-table">'
+                + '<div class="tr th" style="grid-template-columns:2fr .8fr 1.2fr .8fr;"><span>文件名</span><span>大小</span><span>最后修改时间</span><span>操作</span></div>';
             items.forEach(function (it) {
-                html += '<div class="bl-row"><span class="nm">' + esc(it.name) + '</span>'
-                    + (it.current ? '<span class="cur">当前</span>' : '')
-                    + '<span class="sz">' + fmtBytes(it.size) + '</span></div>';
+                html += '<div class="tr" style="grid-template-columns:2fr .8fr 1.2fr .8fr;">'
+                    + '<span style="word-break:break-all;">' + esc(it.name) + (it.current ? ' <span style="color:#16baaa;">当前</span>' : '') + '</span>'
+                    + '<span>' + fmtBytes(it.size) + '</span>'
+                    + '<span>' + esc(it.modified || it.mtime || '—') + '</span>'
+                    + '<span class="op">' + (it.current ? '<span style="color:#c9cdd4;">—</span>' : '<a class="danger" data-bl-del="' + esc(it.name) + '">删除</a>') + '</span></div>';
             });
             html += '</div>';
             if (d.expire_seconds) {
@@ -1176,9 +1890,32 @@ layui.use(['layer', 'jquery', 'element'], function () {
                 html += '<div class="set-note">日志目录：' + esc(d.data_dir || '—') + '</div>';
             }
             $('#blBox').html(html);
+            $('#blBox').off('click', 'a[data-bl-del]').on('click', 'a[data-bl-del]', function () {
+                deleteBinlog($(this).data('bl-del'));
+            });
         }).fail(function (xhr) {
             $('#blBox').html('<div class="set-empty" style="color:#f53f3f;">' + esc((xhr.responseJSON && xhr.responseJSON.message) || '读取失败') + '</div>');
         });
+    }
+
+    function deleteBinlog(name) {
+        layer.confirm('删除二进制日志「' + esc(name) + '」会连同它之前的日志一起清理，无法再按这些日志做时间点恢复。确定继续？',
+            { icon: 3, title: '删除二进制日志', btn: ['删除', '取消'] }, function (i) {
+                layer.close(i);
+                var load = layer.msg('正在删除…', { icon: 16, time: 0, shade: 0.1 });
+                $.post(API + '/mysql/binlogs/delete', { name: name }, function (res) {
+                    layer.close(load);
+                    if (res && res.code === 0) {
+                        layer.msg(res.message || '已删除', { icon: 1, time: 2500 });
+                        loadBinlogs();
+                    } else {
+                        layer.msg((res && res.message) || '删除失败', { icon: 2, time: 6000 });
+                    }
+                }).fail(function (xhr) {
+                    layer.close(load);
+                    layer.msg((xhr.responseJSON && xhr.responseJSON.message) || '删除失败', { icon: 2, time: 6000 });
+                });
+            });
     }
 
     function purgeBinlogs() {
@@ -1220,70 +1957,177 @@ layui.use(['layer', 'jquery', 'element'], function () {
         });
     }
 
+    var extItems = [];
+    var dfFuncs = [];
+    var extDescMap = {
+        opcache: ['缓存器', '用于加速 PHP 脚本执行'],
+        xcache: ['缓存器', 'PHP 脚本缓存器'],
+        apc: ['缓存器', 'PHP 脚本缓存器'],
+        redis: ['缓存器', '基于内存可持久化的 Key-Value 数据库'],
+        memcache: ['缓存器', '强大的内存缓存器'],
+        memcached: ['缓存器', '比 memcache 支持更多高级功能'],
+        imagick: ['图像处理', 'Imagick 高性能图形库'],
+        gd: ['图像处理', 'GD 图像处理库'],
+        fileinfo: ['通用扩展', '识别文件的 MIME 类型'],
+        xdebug: ['调试器', '开源的 PHP 程序调试器'],
+        imap: ['邮件服务', '邮件收发相关扩展'],
+        curl: ['通用扩展', 'HTTP/HTTPS 网络请求'],
+        mbstring: ['通用扩展', '多字节字符串处理'],
+        zip: ['通用扩展', 'Zip 压缩包读写'],
+        openssl: ['通用扩展', 'SSL/TLS 加密通信'],
+        pdo_mysql: ['数据库', 'MySQL 数据库连接（PDO）'],
+        mysqli: ['数据库', 'MySQL 数据库连接'],
+        intl: ['通用扩展', '国际化与本地化支持'],
+        soap: ['通用扩展', 'SOAP 协议支持'],
+        sockets: ['通用扩展', '套接字通信支持'],
+        ftp: ['通用扩展', 'FTP 客户端支持'],
+        bcmath: ['通用扩展', '任意精度数学运算'],
+        sodium: ['通用扩展', '现代加密算法库'],
+        xml: ['通用扩展', 'XML 解析支持']
+    };
+    function extMeta(name) {
+        return extDescMap[String(name).toLowerCase()] || ['扩展', '—'];
+    }
+
     function loadExtensions() {
+        var pane = $('#extsPane');
+        pane.html('<div class="set-empty">加载中…</div>');
         $.get(API + '/' + setSvc.key + '/extensions', function (res) {
             if (!res || res.code !== 0) {
-                $('#extBox').html('<div class="set-empty" style="color:#f53f3f;">' + esc((res && res.message) || '读取失败') + '</div>');
+                pane.html('<div class="set-empty" style="color:#f53f3f;">' + esc((res && res.message) || '读取失败') + '</div>');
                 return;
             }
-            var items = (res.data && res.data.items) || [];
-            if (!items.length) { $('#extBox').html('<div class="set-empty">没有可展示的扩展</div>'); return; }
-            var html = '';
-            items.forEach(function (it) {
-                var state = it.loaded ? '<span class="on">已启用</span>' : (it.toggleable ? '<span class="off">未启用</span>' : '<span class="builtin">不可用</span>');
-                var op = '';
-                if (it.builtin) {
-                    op = '<span class="builtin">内置</span>';
-                } else if (it.loaded) {
-                    op = '<a data-ext="' + esc(it.name) + '" data-enable="0">停用</a>';
-                } else if (it.toggleable) {
-                    op = '<a data-ext="' + esc(it.name) + '" data-enable="1">启用</a>';
-                } else {
-                    op = '<a class="disabled">—</a>';
-                }
-                html += '<div class="ext-item"><span class="nm" title="' + esc(it.name) + '">' + esc(it.name) + '</span>'
-                    + '<span class="st">' + state + '</span><span class="op">' + op + '</span></div>';
-            });
-            $('#extBox').html(html);
-            $('#extBox').off('click', 'a[data-ext]').on('click', 'a[data-ext]', function () {
-                var name = $(this).data('ext');
-                var enable = String($(this).data('enable')) === '1';
-                layer.confirm((enable ? '启用' : '停用') + '扩展「' + esc(name) + '」会重启 PHP，相关站点短暂中断，确定继续？', { icon: 3, title: '扩展管理', btn: ['确定', '取消'] }, function (i) {
-                    layer.close(i);
-                    var load = layer.msg('正在重启 PHP…', { icon: 16, time: 0, shade: 0.1 });
-                    $.post(API + '/' + setSvc.key + '/extensions', { name: name, enable: enable ? 1 : 0 }, function (r2) {
-                        layer.close(load);
-                        if (r2 && r2.code === 0) {
-                            layer.msg((r2.message) || '已切换', { icon: 1, time: 3000 });
-                            loadExtensions();
-                        } else {
-                            layer.msg((r2 && r2.message) || '切换失败', { icon: 2, time: 6000 });
-                        }
-                    }).fail(function (xhr) {
-                        layer.close(load);
-                        layer.msg((xhr.responseJSON && xhr.responseJSON.message) || '切换失败', { icon: 2, time: 6000 });
-                    });
+            extItems = (res.data && res.data.items) || [];
+            renderExtensionTable();
+        }).fail(function (xhr) {
+            pane.html('<div class="set-empty" style="color:#f53f3f;">' + esc((xhr.responseJSON && xhr.responseJSON.message) || '读取失败') + '</div>');
+        });
+    }
+
+    function renderExtensionTable() {
+        var pane = $('#extsPane');
+        if (extTab === 'installed') {
+            var names = extItems.filter(function (it) { return it.loaded; }).map(function (it) { return it.name; });
+            var list = '<div class="df-list">';
+            if (!names.length) { list += '<div class="df-row"><span class="ds">没有已安装的扩展</span></div>'; }
+            names.forEach(function (n) { list += '<div class="df-row"><span class="nm">' + esc(n) + '</span></div>'; });
+            pane.html(list + '</div><ul class="set-notes"><li>列表来自当前 php.ini 已加载的扩展。</li><li>需要安装或卸载扩展请切回「安装列表」。</li></ul>');
+            return;
+        }
+        if (extTab === 'pecl') {
+            pane.html('<div class="set-bar"><input class="layui-input" id="extName" style="width:150px;" placeholder="扩展名，如 redis">'
+                + '<input class="layui-input" id="extUrl" style="flex:1;min-width:260px;" placeholder="预编译扩展包地址（dll/so 或 zip/tar.gz）">'
+                + '<button type="button" class="layui-btn layui-btn-primary" id="extInstall" data-permission="cmspro.vhost.service.operate"><i class="fa fa-cloud-download"></i> 安装扩展包</button></div>'
+                + '<ul class="set-notes"><li>面板只安装预编译扩展包，不在服务器上做源码编译（pecl build 需要编译工具链且耗时不可控）。</li>'
+                + '<li>扩展包须匹配当前 PHP 版本、线程安全（TS/NTS）与 CPU 架构。</li>'
+                + '<li>安装完成后会自动写入 php.ini 并重启 PHP，站点短暂中断。</li></ul>');
+            pane.find('#extInstall').on('click', installExtension);
+            setTimeout(hidePermButtons, 50);
+            return;
+        }
+        var rows = extItems;
+        var html = '<div class="ext-table">'
+            + '<div class="tr th"><span>名称</span><span>类型</span><span>说明</span><span>状态</span><span>操作</span></div>';
+        if (!rows.length) {
+            html += '<div class="tr"><span style="grid-column:1/-1;text-align:center;color:#86909c;padding:16px 0;">面板未返回扩展列表</span></div>';
+        }
+        rows.forEach(function (it) {
+            var meta = extMeta(it.name);
+            var st = it.loaded ? '<span class="st-yes">✔</span>' : '<span class="st-no">✘</span>';
+            var op;
+            if (it.builtin) { op = '<span class="mut">内置</span>'; }
+            else if (it.loaded) { op = '<a class="ext-undo" data-ext="' + esc(it.name) + '" data-enable="0">卸载</a>'; }
+            else if (it.toggleable) { op = '<a class="ext-do" data-ext="' + esc(it.name) + '" data-enable="1">安装</a>'; }
+            else { op = '<span class="mut">—</span>'; }
+            html += '<div class="tr"><span class="nm" title="' + esc(it.name) + '">' + esc(it.name) + '</span>'
+                + '<span>' + esc(meta[0]) + '</span><span class="ds">' + esc(meta[1]) + '</span>'
+                + '<span class="st">' + st + '</span><span class="op">' + op + '</span></div>';
+        });
+        html += '</div>'
+            + '<ul class="set-notes"><li>点击「安装 / 卸载」会重启 PHP，站点短暂中断。</li>'
+            + '<li>Redis 扩展仅支持一个 PHP 版本安装使用。</li>'
+            + '<li>opcache、xcache、apc 只安装其中一个，否则可能导致站点程序异常。</li>'
+            + '<li>需要离线安装预编译扩展包时，切到「pecl扩展安装」。</li></ul>';
+        pane.html(html);
+        pane.off('click', 'a[data-ext]').on('click', 'a[data-ext]', function () {
+            var name = $(this).data('ext');
+            var enable = String($(this).data('enable')) === '1';
+            layer.confirm((enable ? '安装' : '卸载') + '扩展「' + esc(name) + '」会重启 PHP，相关站点短暂中断，确定继续？', { icon: 3, title: '扩展管理', btn: ['确定', '取消'] }, function (i) {
+                layer.close(i);
+                var load = layer.msg('正在重启 PHP…', { icon: 16, time: 0, shade: 0.1 });
+                $.post(API + '/' + setSvc.key + '/extensions', { name: name, enable: enable ? 1 : 0 }, function (r2) {
+                    layer.close(load);
+                    if (r2 && r2.code === 0) {
+                        layer.msg((r2.message) || '已切换', { icon: 1, time: 3000 });
+                        loadExtensions();
+                    } else {
+                        layer.msg((r2 && r2.message) || '切换失败', { icon: 2, time: 6000 });
+                    }
+                }).fail(function (xhr) {
+                    layer.close(load);
+                    layer.msg((xhr.responseJSON && xhr.responseJSON.message) || '切换失败', { icon: 2, time: 6000 });
                 });
             });
-        }).fail(function (xhr) {
-            $('#extBox').html('<div class="set-empty" style="color:#f53f3f;">' + esc((xhr.responseJSON && xhr.responseJSON.message) || '读取失败') + '</div>');
         });
+        setTimeout(hidePermButtons, 50);
     }
 
     function loadDisableFunctions() {
+        var pane = $('#dfnsPane');
+        pane.html('<div class="set-empty">加载中…</div>');
         $.get(API + '/' + setSvc.key + '/disable-functions', function (res) {
-            if (res && res.code === 0) {
-                $('#dfList').val((res.data && res.data.list) || '');
+            if (!res || res.code !== 0) {
+                pane.html('<div class="set-empty" style="color:#f53f3f;">' + esc((res && res.message) || '读取失败') + '</div>');
+                return;
             }
+            dfFuncs = String((res.data && res.data.list) || '').split(/[,\n]/)
+                .map(function (s) { return s.trim(); }).filter(Boolean);
+            renderDisableFunctions();
+        }).fail(function (xhr) {
+            pane.html('<div class="set-empty" style="color:#f53f3f;">' + esc((xhr.responseJSON && xhr.responseJSON.message) || '读取失败') + '</div>');
         });
     }
 
+    function renderDisableFunctions() {
+        var pane = $('#dfnsPane');
+        var html = '<div class="set-bar"><input class="layui-input" id="dfInput" style="flex:1;min-width:260px;" placeholder="添加要被禁止的函数名，如：exec">'
+            + '<button type="button" class="layui-btn" id="dfSave" data-permission="cmspro.vhost.service.operate"><i class="fa fa-save"></i> 保存</button></div>'
+            + '<div class="df-list">';
+        if (!dfFuncs.length) {
+            html += '<div class="df-row"><span class="ds">尚未禁用任何函数</span></div>';
+        }
+        dfFuncs.forEach(function (f) {
+            html += '<div class="df-row"><span class="nm">' + esc(f) + '</span><a data-fn="' + esc(f) + '">删除</a></div>';
+        });
+        html += '</div>'
+            + '<ul class="set-notes"><li>在此处可以禁用指定函数的调用，以增强环境安全性。</li><li>强烈建议禁用 exec、system 等危险函数。</li><li>保存后 PHP 会重启，站点短暂中断。</li></ul>';
+        pane.html(html);
+        pane.find('#dfSave').on('click', saveDisableFunctions);
+        pane.off('click', 'a[data-fn]').on('click', 'a[data-fn]', function () {
+            var fn = String($(this).data('fn'));
+            layer.confirm('删除禁用函数「' + esc(fn) + '」会重启 PHP，确定继续？', { icon: 3, title: '禁用函数', btn: ['确定', '取消'] }, function (i) {
+                layer.close(i);
+                postDisableFunctions(dfFuncs.filter(function (x) { return x !== fn; }));
+            });
+        });
+        setTimeout(hidePermButtons, 50);
+    }
+
     function saveDisableFunctions() {
-        var list = $('#dfList').val() || '';
+        var add = String($('#dfInput').val() || '').trim();
+        var list = dfFuncs.slice();
+        if (add) {
+            if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(add)) { layer.msg('函数名不合法', { icon: 2 }); return; }
+            if (list.indexOf(add) < 0) { list.push(add); }
+        }
+        postDisableFunctions(list);
+    }
+
+    function postDisableFunctions(list) {
         layer.confirm('保存禁用函数会重启 PHP，相关站点短暂中断，确定继续？', { icon: 3, title: '禁用函数', btn: ['保存并重启', '取消'] }, function (i) {
             layer.close(i);
             var load = layer.msg('正在保存并重启 PHP…', { icon: 16, time: 0, shade: 0.1 });
-            $.post(API + '/' + setSvc.key + '/disable-functions', { list: list, reload: 1 }, function (res) {
+            $.post(API + '/' + setSvc.key + '/disable-functions', { list: list.join(','), reload: 1 }, function (res) {
                 layer.close(load);
                 if (res && res.code === 0) {
                     layer.msg((res.message) || '已保存', { icon: 1, time: 3000 });
@@ -1546,3 +2390,4 @@ layui.use(['layer', 'jquery', 'element'], function () {
 </script>
 </body>
 </html>
+
