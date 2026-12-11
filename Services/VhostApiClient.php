@@ -472,6 +472,53 @@ class VhostApiClient
         return is_array($data) ? $data : [];
     }
 
+    /** Nginx 连接统计状态 @return array<string,mixed> */
+    public function nginxStatus(): array
+    {
+        $data = $this->request('/host/v1/nginx/status');
+
+        return is_array($data) ? $data : [];
+    }
+
+    /** 开启/关闭 Nginx 连接统计 @return array<string,mixed> */
+    public function setNginxStatus(bool $enable): array
+    {
+        $data = $this->request('/host/v1/nginx/status', ['enable' => $enable], true, 120);
+
+        return is_array($data) ? $data : [];
+    }
+
+    /** PHP-FPM 状态（仅 Linux 面板） @return array<string,mixed> */
+    public function fpmStatus(): array
+    {
+        $data = $this->request('/host/v1/php/fpm-status');
+
+        return is_array($data) ? $data : [];
+    }
+
+    /** MySQL 数据目录信息 @return array<string,mixed> */
+    public function mysqlDataDir(): array
+    {
+        $data = $this->request('/host/v1/mysql/datadir');
+
+        return is_array($data) ? $data : [];
+    }
+
+    /**
+     * 迁移 MySQL 数据目录（停服复制，耗时可能很长）
+     *
+     * @return array<string,mixed>
+     */
+    public function migrateMysqlDataDir(string $path): array
+    {
+        $data = $this->request('/host/v1/mysql/datadir', [
+            'path' => $path,
+            'confirm' => 'MIGRATE',
+        ], true, 1800);
+
+        return is_array($data) ? $data : [];
+    }
+
     public function sitesPath(): ?string
     {
         $path = $this->request('/host/v1/sites-path');

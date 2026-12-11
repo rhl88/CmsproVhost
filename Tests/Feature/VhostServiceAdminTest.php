@@ -116,7 +116,10 @@ class VhostServiceAdminTest extends VhostTestCase
             ->assertSee('loadConfig')
             ->assertSee('loadParams')
             ->assertSee('showPhpInfo')
-            ->assertSee('loadBinlogs');
+            ->assertSee('loadBinlogs')
+            ->assertSee('loadNginxStatus')
+            ->assertSee('loadFpmStatus')
+            ->assertSee('migrateDataDir');
     }
 
     public function test_detail_config_log_and_load_proxy_to_panel(): void
@@ -347,6 +350,71 @@ class VhostServiceAdminTest extends VhostTestCase
             && $request->method() === 'POST'
             && $request['name'] === 'redis'
             && $request['enable'] === false);
+    }
+
+    public function test_nginx_status_fpm_status_and_datadir_migration(): void
+    {
+        $this->actingAdmin();
+        Http::fake(function (Request $request) {
+            $url = $request->url();
+            if (str_contains($url, '/host/v1/nginx/status')) {
+                return Http::response(['ok' => true, 'data' => [
+                    'enabled' => true, 'port' => 18081,
+                    'stats' => ['Active' => '3', 'accepts' => '10', 'requests' => '42'],
+                ]]);
+            }
+            if (str_contains($url, '/host/v1/php/fpm-status')) {
+                return Http::response(['ok' => true, 'data' => [
+                    'supported' => true,
+                    'pools' => [['key' => 'main', '进程池' => 'main', '活跃进程' => 2, '总进程' => 5]],
+                ]]);
+            }
+            if (str_contains($url, '/host/v1/mysql/datadir')) {
+                if ($request->method() === 'POST') {
+                    return Http::response(['ok' => true, 'data' => [
+                        'old' => '/opt/cmspro/data/mysql', 'path' => '/data/mysql',
+                        'warning' => '旧目录仍保留',
+                    ]]);
+                }
+
+                return Http::response(['ok' => true, 'data' => [
+                    'path' => '/opt/cmspro/data/mysql', 'running' => true, 'os' => 'linux',
+                ]]);
+            }
+
+            return Http::response(['ok' => true, 'data' => true]);
+        });
+
+        $this->getJson(self::BASE . '/api/services/nginx/nginx-status')
+            ->assertOk()
+            ->assertJsonPath('data.enabled', true)
+            ->assertJsonPath('data.stats.Active', '3');
+
+        $this->postJson(self::BASE . '/api/services/nginx/nginx-status', ['enable' => 0])
+            ->assertOk()
+            ->assertJsonPath('code', 0);
+
+        $this->getJson(self::BASE . '/api/services/php/fpm-status')
+            ->assertOk()
+            ->assertJsonPath('data.pools.0.活跃进程', 2);
+
+        $this->getJson(self::BASE . '/api/services/mysql/datadir')
+            ->assertOk()
+            ->assertJsonPath('data.path', '/opt/cmspro/data/mysql');
+
+        $this->postJson(self::BASE . '/api/services/mysql/datadir', [
+            'path' => '/data/mysql',
+            'confirm' => 'MIGRATE',
+        ])->assertOk()
+            ->assertJsonPath('data.path', '/data/mysql');
+
+        $this->postJson(self::BASE . '/api/services/mysql/datadir', ['path' => '/data/mysql'])
+            ->assertStatus(422);
+
+        Http::assertSent(fn (Request $request) => str_contains($request->url(), '/host/v1/mysql/datadir')
+            && $request->method() === 'POST'
+            && $request['confirm'] === 'MIGRATE'
+            && $request['path'] === '/data/mysql');
     }
 
     public function test_clear_log_truncates_via_panel(): void

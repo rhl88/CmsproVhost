@@ -158,6 +158,23 @@ Route::post('/api/services/{service}/disable-functions', [ServiceController::cla
     ->whereIn('service', ['nginx', 'php', 'mysql', 'redis'])
     ->name('services.disable-functions.save');
 
+// 运行指标与数据目录（host API v11）
+Route::get('/api/services/{service}/nginx-status', [ServiceController::class, 'nginxStatus'])
+    ->whereIn('service', ['nginx'])
+    ->name('services.nginx-status');
+Route::post('/api/services/{service}/nginx-status', [ServiceController::class, 'saveNginxStatus'])
+    ->whereIn('service', ['nginx'])
+    ->name('services.nginx-status.save');
+Route::get('/api/services/{service}/fpm-status', [ServiceController::class, 'fpmStatus'])
+    ->whereIn('service', ['php'])
+    ->name('services.fpm-status');
+Route::get('/api/services/{service}/datadir', [ServiceController::class, 'dataDir'])
+    ->whereIn('service', ['mysql'])
+    ->name('services.datadir');
+Route::post('/api/services/{service}/datadir', [ServiceController::class, 'migrateDataDir'])
+    ->whereIn('service', ['mysql'])
+    ->name('services.datadir.migrate');
+
 Route::post('/api/services/{service}/{action}', [ServiceController::class, 'action'])
     ->whereIn('service', ['nginx', 'php', 'mysql', 'redis'])
     ->whereIn('action', ['start', 'stop', 'restart', 'reload'])

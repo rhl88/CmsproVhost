@@ -720,6 +720,109 @@ class ServiceController extends BaseController
         }
     }
 
+    /** Nginx 连接统计状态 */
+    public function nginxStatus(string $service): JsonResponse
+    {
+        if (! $this->hasPermission('service.operate')) {
+            return $this->forbidden('查看服务状态');
+        }
+        if (strtolower(trim($service)) !== 'nginx') {
+            return response()->json(ApiResponse::error(40001, '仅 Nginx 支持连接统计'));
+        }
+
+        try {
+            return response()->json(ApiResponse::success(
+                VhostConnectionService::client()->nginxStatus()
+            ));
+        } catch (Throwable $e) {
+            return response()->json(ApiResponse::error(50001, '读取连接统计失败：' . $e->getMessage()));
+        }
+    }
+
+    /** 开启/关闭 Nginx 连接统计 */
+    public function saveNginxStatus(Request $request, string $service): JsonResponse
+    {
+        if (! $this->hasPermission('service.operate')) {
+            return $this->forbidden('管理服务');
+        }
+        if (strtolower(trim($service)) !== 'nginx') {
+            return response()->json(ApiResponse::error(40001, '仅 Nginx 支持连接统计'));
+        }
+        $validated = $request->validate(['enable' => 'required|boolean']);
+
+        try {
+            $data = VhostConnectionService::client()->setNginxStatus((bool) $validated['enable']);
+
+            return response()->json(ApiResponse::success(
+                $data,
+                ! empty($validated['enable']) ? '连接统计已开启' : '连接统计已关闭'
+            ));
+        } catch (Throwable $e) {
+            return response()->json(ApiResponse::error(50001, '设置连接统计失败：' . $e->getMessage()));
+        }
+    }
+
+    /** PHP-FPM 状态（Linux 面板） */
+    public function fpmStatus(string $service): JsonResponse
+    {
+        if (! $this->hasPermission('service.operate')) {
+            return $this->forbidden('查看服务状态');
+        }
+        if (strtolower(trim($service)) !== 'php') {
+            return response()->json(ApiResponse::error(40001, '仅 PHP 支持 FPM 状态'));
+        }
+
+        try {
+            return response()->json(ApiResponse::success(
+                VhostConnectionService::client()->fpmStatus()
+            ));
+        } catch (Throwable $e) {
+            return response()->json(ApiResponse::error(50001, '读取 PHP-FPM 状态失败：' . $e->getMessage()));
+        }
+    }
+
+    /** MySQL 当前数据目录 */
+    public function dataDir(string $service): JsonResponse
+    {
+        if (! $this->hasPermission('service.operate')) {
+            return $this->forbidden('查看服务配置');
+        }
+        if (strtolower(trim($service)) !== 'mysql') {
+            return response()->json(ApiResponse::error(40001, '仅 MySQL 支持数据目录迁移'));
+        }
+
+        try {
+            return response()->json(ApiResponse::success(
+                VhostConnectionService::client()->mysqlDataDir()
+            ));
+        } catch (Throwable $e) {
+            return response()->json(ApiResponse::error(50001, '读取数据目录失败：' . $e->getMessage()));
+        }
+    }
+
+    /** 迁移 MySQL 数据目录（停服复制，耗时较长） */
+    public function migrateDataDir(Request $request, string $service): JsonResponse
+    {
+        if (! $this->hasPermission('service.operate')) {
+            return $this->forbidden('管理服务');
+        }
+        if (strtolower(trim($service)) !== 'mysql') {
+            return response()->json(ApiResponse::error(40001, '仅 MySQL 支持数据目录迁移'));
+        }
+        $validated = $request->validate([
+            'path' => 'required|string|max:500',
+            'confirm' => 'required|string|in:MIGRATE',
+        ]);
+
+        try {
+            $data = VhostConnectionService::client()->migrateMysqlDataDir((string) $validated['path']);
+
+            return response()->json(ApiResponse::success($data, '数据目录已迁移，旧目录仍保留'));
+        } catch (Throwable $e) {
+            return response()->json(ApiResponse::error(50001, '迁移数据目录失败：' . $e->getMessage()));
+        }
+    }
+
     private function humanSize(int $bytes): string
     {
         if ($bytes >= 1073741824) {

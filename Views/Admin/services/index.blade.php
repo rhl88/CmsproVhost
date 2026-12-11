@@ -726,6 +726,133 @@ layui.use(['layer', 'jquery', 'element'], function () {
         });
     }
 
+    function loadNginxStatus() {
+        var box = $('#nsBox');
+        if (!box.length) { return; }
+        box.html('<div class="set-empty">加载中…</div>');
+        $.get(API + '/nginx/nginx-status', function (res) {
+            if (!res || res.code !== 0) {
+                box.html('<div class="set-empty" style="color:#f53f3f;">' + esc((res && res.message) || '读取连接统计失败') + '</div>');
+                return;
+            }
+            var d = res.data || {};
+            var btn = $('#nsToggle');
+            btn.data('enable', !!d.enabled).text(d.enabled ? '关闭' : '开启');
+            btn.toggleClass('layui-btn-danger', !!d.enabled);
+            if (!d.enabled) {
+                box.html('<div class="set-note">未开启。开启后 Nginx 会新增一个仅本机可访问的 stub_status 端点，「负载」页即可看到连接数、请求数。</div>');
+                return;
+            }
+            var stats = d.stats || {};
+            var keys = Object.keys(stats);
+            if (!keys.length) {
+                box.html('<div class="set-note">' + esc(d.message || '已开启，等待 Nginx 输出统计…') + '</div>');
+                return;
+            }
+            var names = { Active: '当前连接', accepts: '累计接受', handled: '累计处理', requests: '累计请求', Reading: '读请求头', Writing: '写响应', Waiting: '空闲等待' };
+            var html = '<div class="set-grid">';
+            keys.forEach(function (k) {
+                html += '<div class="set-item"><div class="k">' + esc(names[k] || k) + '</div><div class="v">' + esc(stats[k]) + '</div></div>';
+            });
+            html += '</div>';
+            if (d.message) { html += '<div class="set-note" style="margin-top:8px;">' + esc(d.message) + '</div>'; }
+            box.html(html);
+        }).fail(function (xhr) {
+            box.html('<div class="set-empty" style="color:#f53f3f;">' + esc((xhr.responseJSON && xhr.responseJSON.message) || '读取连接统计失败') + '</div>');
+        });
+    }
+
+    function toggleNginxStatus(enable) {
+        var tip = enable
+            ? '开启后会在 nginx.conf 中 include 一个仅监听 127.0.0.1:18081 的统计配置，并热加载 Nginx。继续？'
+            : '关闭后统计配置会从 nginx.conf 移除并热加载 Nginx。继续？';
+        layer.confirm(tip, { icon: 3, title: enable ? '开启连接统计' : '关闭连接统计', btn: ['确定', '取消'] }, function (i) {
+            layer.close(i);
+            var load = layer.msg('正在应用并重载 Nginx…', { icon: 16, time: 0, shade: 0.1 });
+            $.post(API + '/nginx/nginx-status', { enable: enable ? 1 : 0 }, function (res) {
+                layer.close(load);
+                if (res && res.code === 0) {
+                    layer.msg(res.message || '已更新', { icon: 1, time: 2500 });
+                    loadNginxStatus();
+                    loadDetail();
+                    loadLoad();
+                } else {
+                    layer.msg((res && res.message) || '设置失败', { icon: 2, time: 6000 });
+                }
+            }).fail(function (xhr) {
+                layer.close(load);
+                layer.msg((xhr.responseJSON && xhr.responseJSON.message) || '设置失败', { icon: 2, time: 7000 });
+            });
+        });
+    }
+
+    function migrateDataDir() {
+        var path = String($('#ddPath').val() || '').trim();
+        if (!path) { layer.msg('请填写新的数据目录绝对路径', { icon: 2 }); return; }
+        layer.confirm('把 MySQL 数据目录迁移到「' + esc(path) + '」？<br>迁移期间 MySQL 会停止，所有站点数据库将短暂不可用。',
+            { icon: 3, title: '迁移数据目录', btn: ['继续', '取消'] }, function (i) {
+                layer.close(i);
+                layer.prompt({ title: '输入 MIGRATE 确认执行', formType: 0 }, function (v, idx) {
+                    if (String(v).trim() !== 'MIGRATE') {
+                        layer.msg('确认串不正确，已取消', { icon: 2 });
+                        return;
+                    }
+                    layer.close(idx);
+                    var load = layer.msg('正在停服并复制数据，数据量大时可能需要几分钟，请勿关闭页面…', { icon: 16, time: 0, shade: 0.3 });
+                    $.post(API + '/mysql/datadir', { path: path, confirm: 'MIGRATE' }, function (res) {
+                        layer.close(load);
+                        if (res && res.code === 0) {
+                            var d = res.data || {};
+                            layer.alert((res.message || '迁移完成') + '<br><br>新目录：' + esc(d.path || path) + '<br>旧目录：' + esc(d.old || '') + '<br><br>' + esc(d.warning || ''), { icon: 1, title: '迁移完成' });
+                            loadDetail();
+                            loadParams();
+                        } else {
+                            layer.alert((res && res.message) || '迁移失败', { icon: 2, title: '迁移失败' });
+                        }
+                    }).fail(function (xhr) {
+                        layer.close(load);
+                        layer.alert((xhr.responseJSON && xhr.responseJSON.message) || '迁移失败', { icon: 2, title: '迁移失败' });
+                    });
+                });
+            });
+    }
+
+    function loadFpmStatus() {
+        var box = $('#fpmBox');
+        if (!box.length) { return; }
+        box.html('<div class="set-empty">加载中…</div>');
+        $.get(API + '/php/fpm-status', function (res) {
+            if (!res || res.code !== 0) {
+                box.html('<div class="set-empty" style="color:#f53f3f;">' + esc((res && res.message) || '读取 FPM 状态失败') + '</div>');
+                return;
+            }
+            var d = res.data || {};
+            var pools = Array.isArray(d.pools) ? d.pools : [];
+            if (!pools.length) {
+                box.html('<div class="set-note">' + esc(d.message || '没有可展示的 FPM 状态') + '</div>');
+                return;
+            }
+            var names = { main: '主站池（main）', sites: '站点池（sites）' };
+            var html = '';
+            pools.forEach(function (p) {
+                html += '<div class="set-sub" style="margin-top:4px;">' + esc(names[p.key] || p.key) + '</div>';
+                if (p.error) {
+                    html += '<div class="set-note" style="color:#f53f3f;">' + esc(p.error) + '</div>';
+                    return;
+                }
+                html += '<div class="set-grid">';
+                Object.keys(p).forEach(function (k) {
+                    if (k === 'key' || k === 'error') { return; }
+                    html += '<div class="set-item"><div class="k">' + esc(k) + '</div><div class="v">' + esc(p[k]) + '</div></div>';
+                });
+                html += '</div>';
+            });
+            box.html(html);
+        }).fail(function (xhr) {
+            box.html('<div class="set-empty" style="color:#f53f3f;">' + esc((xhr.responseJSON && xhr.responseJSON.message) || '读取 FPM 状态失败') + '</div>');
+        });
+    }
+
     function loadParams() {
         if (!setSvc) { return; }
         var box = $('#paramBox');
@@ -789,6 +916,21 @@ layui.use(['layer', 'jquery', 'element'], function () {
                 + '</div>';
         }
 
+        if (setSvc.key === 'nginx') {
+            html += '<div class="set-sub">连接统计<span class="tip">stub_status 只监听 127.0.0.1:18081，不对外暴露</span><span class="rt">'
+                + '<button type="button" class="layui-btn layui-btn-primary" id="nsRefresh"><i class="fa fa-refresh"></i> 刷新</button>'
+                + '<button type="button" class="layui-btn" id="nsToggle" data-permission="cmspro.vhost.service.operate">开启</button>'
+                + '</span></div><div id="nsBox"><div class="set-empty">加载中…</div></div>';
+        }
+
+        if (setSvc.key === 'mysql') {
+            var dataDir = (setDetail && setDetail.data_dir) ? setDetail.data_dir : '';
+            html += '<div class="set-sub">数据目录<span class="tip">停服后整目录复制，耗时取决于数据量；旧目录会保留</span></div>'
+                + '<div class="set-bar"><input class="layui-input" id="ddPath" style="flex:1;min-width:260px;" placeholder="新的绝对路径，例如 D:/cmspro/mysql-data" value="">'
+                + '<button type="button" class="layui-btn layui-btn-danger" id="ddMigrate" data-permission="cmspro.vhost.service.operate"><i class="fa fa-folder-open"></i> 迁移</button></div>'
+                + '<div class="set-note" style="margin:-4px 0 10px;">当前：' + esc(dataDir || '—') + '</div>';
+        }
+
         if (setSvc.key === 'mysql') {
             html += '<div class="set-sub">二进制日志<span class="tip" id="blState"></span><span class="rt">'
                 + '<button type="button" class="layui-btn layui-btn-primary" id="blRefresh"><i class="fa fa-refresh"></i> 刷新</button>'
@@ -800,8 +942,13 @@ layui.use(['layer', 'jquery', 'element'], function () {
         if (setSvc.key === 'php') {
             html += '<div class="set-sub">PHP 扩展<span class="tip">启停会重启 PHP</span><span class="rt">'
                 + '<button type="button" class="layui-btn layui-btn-primary" id="extRefresh"><i class="fa fa-refresh"></i> 刷新</button>'
-                + '</span></div><div class="ext-grid" id="extBox"><div class="set-empty">加载中…</div></div>'
-                + '<div class="set-sub">禁用函数<span class="tip">逗号或换行分隔；保存后重启 PHP</span></div>'
+                + '</span></div><div class="ext-grid" id="extBox"><div class="set-empty">加载中…</div></div>';
+            if (!setDetail || setDetail.os !== 'windows') {
+                html += '<div class="set-sub">FPM 状态<span class="tip">直接读取 php-fpm status，无需开放外网</span><span class="rt">'
+                    + '<button type="button" class="layui-btn layui-btn-primary" id="fpmRefresh"><i class="fa fa-refresh"></i> 刷新</button>'
+                    + '</span></div><div id="fpmBox"><div class="set-empty">加载中…</div></div>';
+            }
+            html += '<div class="set-sub">禁用函数<span class="tip">逗号或换行分隔；保存后重启 PHP</span></div>'
                 + '<textarea class="df-box" id="dfList" placeholder="例如：exec,passthru,shell_exec,system"></textarea>'
                 + '<div class="set-actions"><button type="button" class="layui-btn" id="dfSave" data-permission="cmspro.vhost.service.operate"><i class="fa fa-save"></i> 保存并重启 PHP</button></div>'
                 + '<div class="set-sub">会话<span class="tip" id="sessTip"></span><span class="rt">'
@@ -815,6 +962,10 @@ layui.use(['layer', 'jquery', 'element'], function () {
         $('#paramSave').on('click', function () { saveParams(false); });
         $('#paramSaveReload').on('click', function () { saveParams(true); });
         $('#portSave').on('click', function () { savePort(); });
+        $('#nsRefresh').on('click', loadNginxStatus);
+        $('#nsToggle').on('click', function () { toggleNginxStatus(!$('#nsToggle').data('enable')); });
+        $('#ddMigrate').on('click', migrateDataDir);
+        $('#fpmRefresh').on('click', loadFpmStatus);
         $('#blRefresh').on('click', loadBinlogs);
         $('#blPurge').on('click', purgeBinlogs);
         $('#blToggle').on('click', function () {
@@ -827,7 +978,13 @@ layui.use(['layer', 'jquery', 'element'], function () {
         $('#phpInfoBtn').on('click', showPhpInfo);
 
         if (setSvc.key === 'mysql') { loadBinlogs(); }
-        if (setSvc.key === 'php') { loadExtensions(); loadDisableFunctions(); loadSession(); }
+        if (setSvc.key === 'nginx') { loadNginxStatus(); }
+        if (setSvc.key === 'php') {
+            loadExtensions();
+            loadDisableFunctions();
+            loadSession();
+            if (!setDetail || setDetail.os !== 'windows') { loadFpmStatus(); }
+        }
         setTimeout(hidePermButtons, 50);
     }
 
