@@ -487,6 +487,148 @@ class VhostApiClient
         ], true);
     }
 
+    // ══ 1.1.2 站点设置聚合 / 证书库 / 日志（面板 host API v8）═══════════
+
+    /**
+     * 站点设置聚合读取：域名端口、默认文档、限流、防盗链、HTTPS、防跨站、日志、
+     * 运行目录与子目录绑定。
+     *
+     * @return array<string,mixed>
+     */
+    public function siteSettings(int $btSiteId): array
+    {
+        $row = $this->request('/host/v1/site/settings', ['siteid' => $btSiteId]);
+
+        return is_array($row) ? $row : [];
+    }
+
+    /**
+     * 聚合保存站点设置。payload 只需带要改的键：
+     * domains / defaultDocs / limit / hotlink / forceHttps / openBasedir /
+     * accessLog / runPath / path。
+     *
+     * @param array<string,mixed> $payload
+     */
+    public function saveSiteSettings(int $btSiteId, array $payload): void
+    {
+        $payload['siteid'] = $btSiteId;
+        $this->request('/host/v1/site/settings', $payload, true, 60);
+    }
+
+    /** 更新子目录绑定的端口与独立伪静态 */
+    public function updateDirBinding(int $btSiteId, string $domain, string $dir, int $port, string $rewrite): void
+    {
+        $this->request('/host/v1/site/dir-binding/update', [
+            'siteid' => $btSiteId,
+            'domain' => $domain,
+            'dir' => $dir,
+            'port' => $port,
+            'rewrite' => $rewrite,
+        ], true);
+    }
+
+    /** 全局证书库列表（只含元信息，不含私钥） */
+    public function siteCerts(): array
+    {
+        $rows = $this->request('/host/v1/certs');
+
+        return is_array($rows) ? $rows : [];
+    }
+
+    /**
+     * 保存证书到证书库（粘贴 PEM），返回带解析元信息的记录。
+     *
+     * @param array<string,mixed> $payload id/name/brand/domains/cert/key
+     * @return array<string,mixed>
+     */
+    public function saveSiteCert(array $payload): array
+    {
+        $row = $this->request('/host/v1/cert/save', $payload, true);
+
+        return is_array($row) ? $row : [];
+    }
+
+    public function deleteSiteCert(int $certId): void
+    {
+        $this->request('/host/v1/cert/delete', ['id' => $certId], true);
+    }
+
+    /** 把证书库中的证书部署到站点并启用 443 */
+    public function deploySiteCert(int $btSiteId, int $certId): void
+    {
+        $this->request('/host/v1/site/cert/deploy', [
+            'siteid' => $btSiteId, 'certid' => $certId,
+        ], true, 60);
+    }
+
+    /** 关闭站点 SSL（移除 443 与强制跳转，保留证书库） */
+    public function disableSiteSsl(int $btSiteId): void
+    {
+        $this->request('/host/v1/site/ssl/disable', ['siteid' => $btSiteId], true);
+    }
+
+    /**
+     * 站点日志尾部：type=access|error，tail 为行数（面板上限 2000）。
+     *
+     * @return array{path:string,lines:array<int,string>,error?:string}
+     */
+    public function siteLogs(int $btSiteId, string $type = 'access', int $tail = 200): array
+    {
+        $row = $this->request('/host/v1/site/logs', [
+            'siteid' => $btSiteId, 'type' => $type, 'tail' => $tail,
+        ]);
+
+        return is_array($row) ? $row : ['path' => '', 'lines' => []];
+    }
+
+    /** 下载证书库文件：type=cert|key */
+    public function downloadCert(int $certId, string $type = 'cert'): array
+    {
+        return $this->downloadRaw('/host/v1/cert/download', ['id' => $certId, 'type' => $type]);
+    }
+
+    /** 下载站点日志文件 */
+    public function downloadSiteLog(int $btSiteId, string $type = 'access'): array
+    {
+        return $this->downloadRaw('/host/v1/site/logs/download', [
+            'siteid' => $btSiteId, 'type' => $type,
+        ]);
+    }
+
+    /**
+     * 面板文件流接口（证书/日志下载）：不走 {ok,data} 信封，直接回二进制。
+     *
+     * @param array<string,mixed> $params
+     * @return array{filename:string,body:string,content_type:string}
+     */
+    private function downloadRaw(string $path, array $params = []): array
+    {
+        $url = $this->baseUrl . $path;
+        $response = Http::timeout($this->timeout)
+            ->withHeaders(['X-Api-Key' => $this->apiKey])
+            ->withoutVerifying()
+            ->get($url, $params);
+
+        if (! $response->successful()) {
+            throw new VhostApiException(
+                'CmsProPC API HTTP ' . $response->status() . '：' . mb_substr($response->body(), 0, 200),
+                $path
+            );
+        }
+
+        $filename = 'download';
+        $disposition = (string) $response->header('Content-Disposition');
+        if ($disposition !== '' && preg_match('/filename="?([^";]+)"?/i', $disposition, $m) === 1) {
+            $filename = trim($m[1]);
+        }
+
+        return [
+            'filename' => $filename,
+            'body' => $response->body(),
+            'content_type' => (string) $response->header('Content-Type'),
+        ];
+    }
+
     // ══ 数据库 ════════════════════════════════════════════════════════
 
     public function addDatabase(

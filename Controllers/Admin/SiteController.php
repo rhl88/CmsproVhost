@@ -289,6 +289,10 @@ class SiteController extends BaseController
             'domains' => [],
             'rewrite' => '',
             'ssl' => ['status' => false, 'key' => '', 'cert' => ''],
+            'sslInfo' => [],
+            'settings' => [],
+            'config' => '',
+            'domainPorts' => [],
             'database' => SiteDatabaseService::present(SiteDatabaseService::get($siteId)),
             'warnings' => [],
         ];
@@ -310,6 +314,50 @@ class SiteController extends BaseController
         } catch (Throwable $e) {
             $data['warnings'][] = 'SSL 读取失败：' . $e->getMessage();
         }
+
+        // 证书信息（颁发者/主体/有效期）由本地解析已部署的 PEM 得到，
+        // 不依赖面板再做一次解析，旧面板同样可用。
+        $data['sslInfo'] = $this->parseCertMeta((string) ($data['ssl']['cert'] ?? ''));
+
+        // 面板 v8 聚合设置；旧面板（v7）没有该接口时降级为域名列表 + 默认值，
+        // 页面其余 Tab 仍可基于 /site/config、/site/rewrite 等旧接口工作。
+        try {
+            $data['settings'] = $client->siteSettings($siteId);
+        } catch (Throwable $e) {
+            $data['warnings'][] = '站点设置读取失败（面板可能低于 1.1.2）：' . $e->getMessage();
+        }
+
+        try {
+            $data['config'] = $client->siteConfig($siteId, $name);
+        } catch (Throwable $e) {
+            $data['warnings'][] = '站点配置文件读取失败：' . $e->getMessage();
+        }
+
+        // 归一化「域名 + 端口」列表：优先用 v8 设置，缺失时回落到域名列表（端口按 80）
+        $ports = [];
+        $seen = [];
+        $rawPorts = is_array($data['settings']['domains'] ?? null) ? $data['settings']['domains'] : [];
+        if ($rawPorts !== []) {
+            foreach ($rawPorts as $row) {
+                $domain = strtolower(trim((string) (is_array($row) ? ($row['domain'] ?? '') : '')));
+                if ($domain === '' || isset($seen[$domain])) {
+                    continue;
+                }
+                $seen[$domain] = true;
+                $port = (int) (is_array($row) ? ($row['port'] ?? 80) : 80);
+                $ports[] = ['domain' => $domain, 'port' => $port > 0 && $port <= 65535 ? $port : 80];
+            }
+        } else {
+            foreach ($data['domains'] as $row) {
+                $domain = strtolower(trim((string) (is_array($row) ? ($row['name'] ?? '') : '')));
+                if ($domain === '' || isset($seen[$domain])) {
+                    continue;
+                }
+                $seen[$domain] = true;
+                $ports[] = ['domain' => $domain, 'port' => 80];
+            }
+        }
+        $data['domainPorts'] = $ports;
 
         return response()->json(ApiResponse::success($data));
     }
@@ -462,6 +510,574 @@ class SiteController extends BaseController
         } catch (Throwable $e) {
             return response()->json(ApiResponse::error(50001, 'SSL 保存失败：' . $e->getMessage()));
         }
+    }
+
+    /**
+     * 聚合保存站点设置（面板 host API v8）。
+     *
+     * 只提交前端实际编辑过的键：面板按「字段是否出现」决定是否覆盖，
+     * 未出现的键不会被清空，避免一个 Tab 保存把其它 Tab 的配置抹掉。
+     */
+    public function saveSettings(Request $request, string $id): JsonResponse
+    {
+        if (! $this->hasPermission('site.operate')) {
+            return $this->forbidden('管理站点');
+        }
+
+        $siteId = (int) $id;
+        if ($siteId < 0) {
+            return response()->json(ApiResponse::error(40001, '站点 ID 无效'));
+        }
+
+        $validated = $request->validate([
+            'domains' => 'sometimes|array|min:1|max:50',
+            'domains.*.domain' => ['required', 'string', 'max:255', 'regex:/^[A-Za-z0-9*._-]+$/'],
+            'domains.*.port' => 'nullable|integer|min:1|max:65535',
+            'defaultDocs' => 'sometimes|array|max:50',
+            'defaultDocs.*' => ['string', 'max:64', 'regex:/^[A-Za-z0-9._-]+$/'],
+            'limit' => 'sometimes|array',
+            'limit.enabled' => 'sometimes|boolean',
+            'limit.conn' => 'nullable|integer|min:0|max:100000',
+            'limit.rateKb' => 'nullable|integer|min:0|max:10240000',
+            'limit.timeout' => 'nullable|integer|min:0|max:3600',
+            'hotlink' => 'sometimes|array',
+            'hotlink.enabled' => 'sometimes|boolean',
+            'hotlink.exts' => 'sometimes|array|max:50',
+            'hotlink.exts.*' => ['string', 'max:20', 'regex:/^[A-Za-z0-9]+$/'],
+            'hotlink.domains' => 'sometimes|array|max:50',
+            'hotlink.domains.*' => ['string', 'max:255'],
+            'hotlink.emptyRef' => 'sometimes|boolean',
+            'hotlink.return' => ['nullable', 'string', 'max:255', 'regex:#^(|403|404|https?://.+)$#'],
+            'forceHttps' => 'sometimes|boolean',
+            'openBasedir' => 'sometimes|boolean',
+            'accessLog' => 'sometimes|boolean',
+            'runPath' => 'nullable|string|max:255',
+            'path' => 'nullable|string|max:1024',
+        ], [
+            'domains.min' => '至少需要保留一个域名',
+            'domains.max' => '单站域名最多 50 个',
+            'domains.*.domain.regex' => '域名只能包含字母、数字、点、连字符与 *',
+            'defaultDocs.*.regex' => '默认文档只能包含字母、数字、点、下划线与连字符',
+            'hotlink.exts.*.regex' => '防盗链后缀只能包含字母与数字（不带点）',
+            'hotlink.return.regex' => '防盗链响应只能是 403、404 或 http(s) 资源地址',
+        ]);
+
+        $payload = [];
+        if ($request->exists('domains')) {
+            $payload['domains'] = array_map(static function (array $row): array {
+                return [
+                    'domain' => strtolower(trim((string) $row['domain'])),
+                    'port' => (int) ($row['port'] ?? 80) ?: 80,
+                ];
+            }, (array) $validated['domains']);
+        }
+        if ($request->exists('defaultDocs')) {
+            $docs = [];
+            foreach ((array) $validated['defaultDocs'] as $doc) {
+                $doc = trim((string) $doc);
+                if ($doc !== '') {
+                    $docs[] = $doc;
+                }
+            }
+            $payload['defaultDocs'] = array_values(array_unique($docs));
+        }
+        if ($request->exists('limit')) {
+            $limit = (array) ($validated['limit'] ?? []);
+            $payload['limit'] = [
+                'enabled' => (bool) ($limit['enabled'] ?? false),
+                'conn' => max(0, (int) ($limit['conn'] ?? 0)),
+                'rateKb' => max(0, (int) ($limit['rateKb'] ?? 0)),
+                'timeout' => max(0, (int) ($limit['timeout'] ?? 0)),
+            ];
+        }
+        if ($request->exists('hotlink')) {
+            $hotlink = (array) ($validated['hotlink'] ?? []);
+            $exts = [];
+            foreach ((array) ($hotlink['exts'] ?? []) as $ext) {
+                $ext = strtolower(ltrim(trim((string) $ext), '.'));
+                if ($ext !== '') {
+                    $exts[] = $ext;
+                }
+            }
+            $domains = [];
+            foreach ((array) ($hotlink['domains'] ?? []) as $domain) {
+                $domain = trim((string) $domain);
+                if ($domain !== '') {
+                    $domains[] = $domain;
+                }
+            }
+            $payload['hotlink'] = [
+                'enabled' => (bool) ($hotlink['enabled'] ?? false),
+                'exts' => array_values(array_unique($exts)),
+                'domains' => array_values(array_unique($domains)),
+                'emptyRef' => (bool) ($hotlink['emptyRef'] ?? false),
+                'return' => trim((string) ($hotlink['return'] ?? '')),
+            ];
+        }
+        foreach (['forceHttps', 'openBasedir', 'accessLog'] as $flag) {
+            if ($request->exists($flag)) {
+                $payload[$flag] = (bool) $validated[$flag];
+            }
+        }
+        if ($request->exists('runPath')) {
+            $runPath = trim((string) ($validated['runPath'] ?? ''));
+            if (str_contains($runPath, '..')) {
+                return response()->json(ApiResponse::error(40001, '运行目录不能包含 .. 跳转'));
+            }
+            $payload['runPath'] = $runPath;
+        }
+        if ($request->exists('path')) {
+            $path = trim((string) ($validated['path'] ?? ''));
+            if ($path === '') {
+                return response()->json(ApiResponse::error(40001, '网站目录不能为空'));
+            }
+            $payload['path'] = $path;
+        }
+
+        if ($payload === []) {
+            return response()->json(ApiResponse::error(40001, '没有需要保存的设置'));
+        }
+
+        try {
+            $client = VhostConnectionService::client();
+            if ($this->findSite($client->sites(), $siteId) === null) {
+                return response()->json(ApiResponse::error(40401, '站点不存在'));
+            }
+
+            $client->saveSiteSettings($siteId, $payload);
+
+            return response()->json(ApiResponse::success([
+                'settings' => $client->siteSettings($siteId),
+            ], '站点设置已保存'));
+        } catch (VhostApiException $e) {
+            return response()->json(ApiResponse::error(50001, '站点设置保存失败：' . $e->getMessage()));
+        } catch (Throwable $e) {
+            return response()->json(ApiResponse::error(50001, '站点设置保存失败：' . $e->getMessage()));
+        }
+    }
+
+    /** 子目录绑定：新增 / 更新（端口 + 独立伪静态）/ 删除 */
+    public function dirBindingUpdate(Request $request, string $id): JsonResponse
+    {
+        if (! $this->hasPermission('site.operate')) {
+            return $this->forbidden('管理站点');
+        }
+
+        $siteId = (int) $id;
+        if ($siteId <= 0) {
+            return response()->json(ApiResponse::error(40001, '站点 ID 无效'));
+        }
+
+        $validated = $request->validate([
+            'op' => 'nullable|in:add,update,delete',
+            'domain' => 'required|string|max:255',
+            'dir' => 'required|string|max:255',
+            'port' => 'nullable|integer|min:0|max:65535',
+            'rewrite' => 'nullable|string|max:20000',
+        ], [
+            'domain.required' => '子目录绑定域名不能为空',
+            'dir.required' => '子目录不能为空',
+        ]);
+
+        $op = (string) ($validated['op'] ?? 'update');
+        $domain = trim((string) $validated['domain']);
+        $dir = trim(str_replace('\\', '/', (string) $validated['dir']), '/');
+        $port = (int) ($validated['port'] ?? 0);
+        $rewrite = (string) ($validated['rewrite'] ?? '');
+
+        if ($dir === '') {
+            return response()->json(ApiResponse::error(40001, '子目录不能为站点根目录'));
+        }
+        if (str_contains($dir, '..')) {
+            return response()->json(ApiResponse::error(40001, '子目录不能包含 .. 跳转'));
+        }
+
+        try {
+            $client = VhostConnectionService::client();
+            if ($this->findSite($client->sites(), $siteId) === null) {
+                return response()->json(ApiResponse::error(40401, '站点不存在'));
+            }
+
+            if ($op === 'delete') {
+                $client->deleteDirBinding($siteId, $domain, $dir);
+
+                return response()->json(ApiResponse::success(null, '子目录绑定已删除'));
+            }
+
+            if ($op === 'add') {
+                // add 接口只接收域名 + 子目录，端口与伪静态随后由 update 补齐
+                $client->addDirBinding($siteId, $domain, $dir);
+                if ($port > 0 || $rewrite !== '') {
+                    $client->updateDirBinding($siteId, $domain, $dir, $port, $rewrite);
+                }
+
+                return response()->json(ApiResponse::success(null, '子目录绑定已添加'));
+            }
+
+            $client->updateDirBinding($siteId, $domain, $dir, $port, $rewrite);
+
+            return response()->json(ApiResponse::success(null, '子目录绑定已更新'));
+        } catch (VhostApiException $e) {
+            return response()->json(ApiResponse::error(50001, '子目录绑定操作失败：' . $e->getMessage()));
+        } catch (Throwable $e) {
+            return response()->json(ApiResponse::error(50001, '子目录绑定操作失败：' . $e->getMessage()));
+        }
+    }
+
+    /**
+     * 保存站点配置文件（nginx 站点 conf 整段）。
+     *
+     * 面板保存后会先 nginx -t 再 reload，失败自动回滚并回传原因；
+     * 系统主站在 Windows 端不允许整段覆盖，错误会原样透出。
+     */
+    public function saveConfig(Request $request, string $id): JsonResponse
+    {
+        if (! $this->hasPermission('site.operate')) {
+            return $this->forbidden('管理站点');
+        }
+
+        $siteId = (int) $id;
+        if ($siteId < 0) {
+            return response()->json(ApiResponse::error(40001, '站点 ID 无效'));
+        }
+
+        $validated = $request->validate([
+            'content' => 'present|string|max:200000',
+        ], [
+            'content.present' => '配置内容不能为空',
+            'content.max' => '配置内容过长（上限 200KB）',
+        ]);
+
+        try {
+            $client = VhostConnectionService::client();
+            $site = $this->findSite($client->sites(), $siteId);
+            if ($site === null) {
+                return response()->json(ApiResponse::error(40401, '站点不存在'));
+            }
+
+            $client->saveSiteConfig($siteId, (string) ($site['name'] ?? ''), (string) $validated['content']);
+
+            return response()->json(ApiResponse::success(null, '配置文件已保存并重载 Web 服务'));
+        } catch (VhostApiException $e) {
+            return response()->json(ApiResponse::error(50001, '配置文件保存失败：' . $e->getMessage()));
+        } catch (Throwable $e) {
+            return response()->json(ApiResponse::error(50001, '配置文件保存失败：' . $e->getMessage()));
+        }
+    }
+
+    /** 站点日志：读末尾 N 行，可按关键字过滤 */
+    public function logs(Request $request, string $id): JsonResponse
+    {
+        if (! $this->hasPermission('site.view')) {
+            return $this->forbidden('查看站点日志');
+        }
+
+        $siteId = (int) $id;
+        if ($siteId < 0) {
+            return response()->json(ApiResponse::error(40001, '站点 ID 无效'));
+        }
+
+        $type = $request->input('type') === 'error' ? 'error' : 'access';
+        $tail = (int) $request->input('tail', 200);
+        $tail = max(20, min(2000, $tail));
+        $keyword = trim((string) $request->input('keyword', ''));
+
+        try {
+            $client = VhostConnectionService::client();
+            if ($this->findSite($client->sites(), $siteId) === null) {
+                return response()->json(ApiResponse::error(40401, '站点不存在'));
+            }
+
+            $log = $client->siteLogs($siteId, $type, $tail);
+            $lines = array_values(array_filter(
+                array_map('strval', (array) ($log['lines'] ?? [])),
+                static fn (string $line): bool => $keyword === '' || mb_stripos($line, $keyword) !== false
+            ));
+
+            return response()->json(ApiResponse::success([
+                'path' => (string) ($log['path'] ?? ''),
+                'lines' => $lines,
+                'type' => $type,
+                'keyword' => $keyword,
+                'error' => (string) ($log['error'] ?? ''),
+            ]));
+        } catch (VhostApiException $e) {
+            return response()->json(ApiResponse::error(50001, '日志读取失败：' . $e->getMessage()));
+        } catch (Throwable $e) {
+            return response()->json(ApiResponse::error(50001, '日志读取失败：' . $e->getMessage()));
+        }
+    }
+
+    /** 下载站点日志文件（响应/错误） */
+    public function logDownload(Request $request, string $id)
+    {
+        if (! $this->hasPermission('site.view')) {
+            return $this->forbidden('下载站点日志');
+        }
+
+        $siteId = (int) $id;
+        if ($siteId < 0) {
+            return response()->json(ApiResponse::error(40001, '站点 ID 无效'));
+        }
+
+        $type = $request->input('type') === 'error' ? 'error' : 'access';
+
+        try {
+            $client = VhostConnectionService::client();
+            $file = $client->downloadSiteLog($siteId, $type);
+
+            return response($file['body'], 200, [
+                'Content-Type' => 'text/plain; charset=utf-8',
+                'Content-Disposition' => 'attachment; filename="' . $this->safeFilename($file['filename'], 'site-' . $type . '.log') . '"',
+            ]);
+        } catch (Throwable $e) {
+            return response()->json(ApiResponse::error(50001, '日志下载失败：' . $e->getMessage()));
+        }
+    }
+
+    /** 关闭站点 SSL（移除 443 与强制跳转，证书库记录保留） */
+    public function sslDisable(Request $request, string $id): JsonResponse
+    {
+        if (! $this->hasPermission('site.operate')) {
+            return $this->forbidden('管理站点');
+        }
+
+        $siteId = (int) $id;
+        if ($siteId < 0) {
+            return response()->json(ApiResponse::error(40001, '站点 ID 无效'));
+        }
+
+        try {
+            $client = VhostConnectionService::client();
+            if ($this->findSite($client->sites(), $siteId) === null) {
+                return response()->json(ApiResponse::error(40401, '站点不存在'));
+            }
+
+            $client->disableSiteSsl($siteId);
+
+            return response()->json(ApiResponse::success(null, 'SSL 已关闭（证书库记录保留，可重新部署）'));
+        } catch (VhostApiException $e) {
+            return response()->json(ApiResponse::error(50001, '关闭 SSL 失败：' . $e->getMessage()));
+        } catch (Throwable $e) {
+            return response()->json(ApiResponse::error(50001, '关闭 SSL 失败：' . $e->getMessage()));
+        }
+    }
+
+    /** 全局证书库列表 */
+    public function certs(): JsonResponse
+    {
+        if (! $this->hasPermission('site.view')) {
+            return $this->forbidden('查看证书库');
+        }
+
+        try {
+            return response()->json(ApiResponse::success([
+                'items' => VhostConnectionService::client()->siteCerts(),
+            ]));
+        } catch (Throwable $e) {
+            return response()->json(ApiResponse::error(50001, '证书库读取失败：' . $e->getMessage()));
+        }
+    }
+
+    /** 保存证书到证书库（PEM 粘贴；面板解析有效期与域名） */
+    public function certSave(Request $request): JsonResponse
+    {
+        if (! $this->hasPermission('site.operate')) {
+            return $this->forbidden('管理站点');
+        }
+
+        $validated = $request->validate([
+            'name' => 'nullable|string|max:100',
+            'brand' => 'nullable|string|max:50',
+            'domains' => 'nullable|string|max:1000',
+            'cert' => 'required|string|max:100000',
+            'key' => 'required|string|max:100000',
+        ], [
+            'cert.required' => '证书内容不能为空',
+            'key.required' => '私钥内容不能为空',
+        ]);
+
+        try {
+            $row = VhostConnectionService::client()->saveSiteCert([
+                'name' => trim((string) ($validated['name'] ?? '')),
+                'brand' => trim((string) ($validated['brand'] ?? '')),
+                'domains' => trim((string) ($validated['domains'] ?? '')),
+                'cert' => (string) $validated['cert'],
+                'key' => (string) $validated['key'],
+            ]);
+
+            return response()->json(ApiResponse::success($row, '证书已保存到证书库'));
+        } catch (VhostApiException $e) {
+            return response()->json(ApiResponse::error(50001, '证书保存失败：' . $e->getMessage()));
+        } catch (Throwable $e) {
+            return response()->json(ApiResponse::error(50001, '证书保存失败：' . $e->getMessage()));
+        }
+    }
+
+    /** 从证书库删除（只删库与文件，已部署到站点的副本不受影响） */
+    public function certDelete(string $id): JsonResponse
+    {
+        if (! $this->hasPermission('site.operate')) {
+            return $this->forbidden('管理站点');
+        }
+
+        try {
+            VhostConnectionService::client()->deleteSiteCert((int) $id);
+
+            return response()->json(ApiResponse::success(null, '证书已从证书库删除'));
+        } catch (Throwable $e) {
+            return response()->json(ApiResponse::error(50001, '证书删除失败：' . $e->getMessage()));
+        }
+    }
+
+    /** 部署证书库中的证书到站点（启用 443） */
+    public function certDeploy(Request $request, string $id): JsonResponse
+    {
+        if (! $this->hasPermission('site.operate')) {
+            return $this->forbidden('管理站点');
+        }
+
+        $siteId = (int) $request->input('siteid', 0);
+        if ($siteId < 0) {
+            return response()->json(ApiResponse::error(40001, '站点 ID 无效'));
+        }
+
+        try {
+            $client = VhostConnectionService::client();
+            if ($this->findSite($client->sites(), $siteId) === null) {
+                return response()->json(ApiResponse::error(40401, '站点不存在'));
+            }
+
+            $client->deploySiteCert($siteId, (int) $id);
+
+            return response()->json(ApiResponse::success(null, '证书已部署，站点已启用 HTTPS'));
+        } catch (VhostApiException $e) {
+            return response()->json(ApiResponse::error(50001, '证书部署失败：' . $e->getMessage()));
+        } catch (Throwable $e) {
+            return response()->json(ApiResponse::error(50001, '证书部署失败：' . $e->getMessage()));
+        }
+    }
+
+    /** 下载证书库文件：type=cert|key */
+    public function certDownload(Request $request, string $id)
+    {
+        if (! $this->hasPermission('site.view')) {
+            return $this->forbidden('下载证书');
+        }
+
+        $type = $request->input('type') === 'key' ? 'key' : 'cert';
+
+        try {
+            $file = VhostConnectionService::client()->downloadCert((int) $id, $type);
+
+            return response($file['body'], 200, [
+                'Content-Type' => 'text/plain; charset=utf-8',
+                'Content-Disposition' => 'attachment; filename="' . $this->safeFilename($file['filename'], 'cert.' . ($type === 'key' ? 'key' : 'pem')) . '"',
+            ]);
+        } catch (Throwable $e) {
+            return response()->json(ApiResponse::error(50001, '证书下载失败：' . $e->getMessage()));
+        }
+    }
+
+    /** 伪静态模板列表（内置 + 另存） */
+    public function rewriteTemplates(): JsonResponse
+    {
+        if (! $this->hasPermission('site.view')) {
+            return $this->forbidden('查看伪静态模板');
+        }
+
+        return response()->json(ApiResponse::success([
+            'items' => \App\Apps\CmsproVhost\Services\RewriteTemplateService::all(),
+        ]));
+    }
+
+    /** 另存伪静态模板 */
+    public function rewriteTemplateSave(Request $request): JsonResponse
+    {
+        if (! $this->hasPermission('site.operate')) {
+            return $this->forbidden('管理站点');
+        }
+
+        $validated = $request->validate([
+            'name' => 'required|string|max:60',
+            'content' => 'present|string|max:20000',
+        ], [
+            'name.required' => '模板名称不能为空',
+            'content.present' => '模板内容不能为空',
+        ]);
+
+        $content = (string) $validated['content'];
+        // 模板只作为 server 级片段使用，块级指令在面板保存时会被拒绝；这里提前拦截，
+        // 避免把一份注定无法应用的模板存进模板库。
+        if (preg_match('/^\s*(server|http|upstream|map|geo)\s*[{]/mi', $content) === 1) {
+            return response()->json(ApiResponse::error(40001, '模板不能包含 server/http/upstream/map/geo 块级指令'));
+        }
+
+        try {
+            $name = \App\Apps\CmsproVhost\Services\RewriteTemplateService::save(
+                (string) $validated['name'],
+                $content
+            );
+
+            return response()->json(ApiResponse::success(['name' => $name], '模板已另存'));
+        } catch (Throwable $e) {
+            return response()->json(ApiResponse::error(50001, '模板保存失败：' . $e->getMessage()));
+        }
+    }
+
+    /** 删除另存模板（内置模板不可删） */
+    public function rewriteTemplateDelete(Request $request): JsonResponse
+    {
+        if (! $this->hasPermission('site.operate')) {
+            return $this->forbidden('管理站点');
+        }
+
+        $name = trim((string) $request->input('name', ''));
+        if ($name === '') {
+            return response()->json(ApiResponse::error(40001, '模板名称不能为空'));
+        }
+
+        if (! \App\Apps\CmsproVhost\Services\RewriteTemplateService::delete($name)) {
+            return response()->json(ApiResponse::error(40401, '模板不存在，或属于内置模板（不可删除）'));
+        }
+
+        return response()->json(ApiResponse::success(null, '模板已删除'));
+    }
+
+    /** 下载文件名只保留安全字符，避免响应头注入 */
+    private function safeFilename(string $name, string $fallback): string
+    {
+        $name = preg_replace('/[^\p{L}\p{N}._-]+/u', '_', trim($name)) ?? '';
+        $name = trim($name, '._');
+
+        return $name === '' ? $fallback : $name;
+    }
+
+    /** 解析已部署证书的展示信息（主体/颁发者/有效期/剩余天数） */
+    private function parseCertMeta(string $pem): array
+    {
+        if ($pem === '' || ! function_exists('openssl_x509_parse')) {
+            return [];
+        }
+        if (preg_match('/-----BEGIN CERTIFICATE-----.+?-----END CERTIFICATE-----/s', $pem, $m) !== 1) {
+            return [];
+        }
+        $info = @openssl_x509_parse($m[0]);
+        if (! is_array($info)) {
+            return [];
+        }
+
+        $from = (int) ($info['validFrom_time_t'] ?? 0);
+        $to = (int) ($info['validTo_time_t'] ?? 0);
+
+        return [
+            'subject' => (string) ($info['subject']['CN'] ?? ''),
+            'issuer' => (string) ($info['issuer']['O'] ?? ($info['issuer']['CN'] ?? '')),
+            'from' => $from > 0 ? date('Y-m-d', $from) : '',
+            'to' => $to > 0 ? date('Y-m-d', $to) : '',
+            'days' => $to > 0 ? (int) floor(($to - time()) / 86400) : 0,
+            'serial' => (string) ($info['serialNumberHex'] ?? ($info['serialNumber'] ?? '')),
+        ];
     }
 
     /**

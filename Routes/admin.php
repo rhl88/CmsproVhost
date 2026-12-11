@@ -35,6 +35,31 @@ Route::get('/api/sites/{id}/directories', [SiteController::class, 'directories']
 Route::post('/api/sites/{id}/domains', [SiteController::class, 'syncDomains'])->whereNumber('id')->name('sites.domains');
 Route::post('/api/sites/{id}/rewrite', [SiteController::class, 'saveRewrite'])->whereNumber('id')->name('sites.rewrite');
 Route::post('/api/sites/{id}/ssl', [SiteController::class, 'saveSsl'])->whereNumber('id')->name('sites.ssl');
+
+// ── 站点管理增强（面板 host API v8）─────────────────────────────────
+// 聚合保存：域名端口 / 默认文档 / 限流 / 防盗链 / 强制HTTPS / 防跨站 / 访问日志 / 目录
+Route::post('/api/sites/{id}/settings', [SiteController::class, 'saveSettings'])->whereNumber('id')->name('sites.settings');
+// 子目录绑定：端口与独立伪静态
+Route::post('/api/sites/{id}/dir-bindings/update', [SiteController::class, 'dirBindingUpdate'])->whereNumber('id')->name('sites.dir.update');
+// 站点配置文件整段保存（面板先 nginx -t，失败自动回滚）
+Route::post('/api/sites/{id}/config', [SiteController::class, 'saveConfig'])->whereNumber('id')->name('sites.config');
+// 站点日志：查看（尾部 + 关键字）与下载
+Route::get('/api/sites/{id}/logs', [SiteController::class, 'logs'])->whereNumber('id')->name('sites.logs');
+Route::get('/api/sites/{id}/logs/download', [SiteController::class, 'logDownload'])->whereNumber('id')->name('sites.logs.download');
+// 关闭站点 SSL（移除 443 与强制跳转，证书库保留）
+Route::post('/api/sites/{id}/ssl/disable', [SiteController::class, 'sslDisable'])->whereNumber('id')->name('sites.ssl.disable');
+
+// 全局证书库：列表 / 保存 / 删除 / 部署到站点 / 下载
+Route::get('/api/certs', [SiteController::class, 'certs'])->name('certs.index');
+Route::post('/api/certs', [SiteController::class, 'certSave'])->name('certs.save');
+Route::post('/api/certs/{id}/delete', [SiteController::class, 'certDelete'])->whereNumber('id')->name('certs.delete');
+Route::post('/api/certs/{id}/deploy', [SiteController::class, 'certDeploy'])->whereNumber('id')->name('certs.deploy');
+Route::get('/api/certs/{id}/download', [SiteController::class, 'certDownload'])->whereNumber('id')->name('certs.download');
+
+// 伪静态模板：内置 + 另存（模板库落 storage，不进数据库）
+Route::get('/api/rewrite-templates', [SiteController::class, 'rewriteTemplates'])->name('rewrite.templates');
+Route::post('/api/rewrite-templates', [SiteController::class, 'rewriteTemplateSave'])->name('rewrite.templates.save');
+Route::post('/api/rewrite-templates/delete', [SiteController::class, 'rewriteTemplateDelete'])->name('rewrite.templates.delete');
 // 打开站点文件浏览（校验文件管理器应用与跨目录开关后返回跳转地址）
 Route::get('/api/sites/{id}/files', [SiteController::class, 'files'])->whereNumber('id')->name('sites.files');
 Route::post('/api/sites/{id}/start', [SiteController::class, 'start'])->whereNumber('id')->name('sites.start');
