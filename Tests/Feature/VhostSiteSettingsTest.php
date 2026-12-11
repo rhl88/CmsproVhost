@@ -336,11 +336,15 @@ class VhostSiteSettingsTest extends VhostTestCase
     {
         $this->actingAdmin();
 
+        // 「无伪静态」（空片段）排第一，作为默认推荐项；随后是 Laravel/CmsPro 等内置模板
         $this->getJson(self::BASE . '/api/rewrite-templates')
             ->assertOk()
             ->assertJsonPath('code', 0)
-            ->assertJsonPath('data.items.0.name', 'laravel')
-            ->assertJsonPath('data.items.0.custom', false);
+            ->assertJsonPath('data.items.0.name', 'none')
+            ->assertJsonPath('data.items.0.content', '')
+            ->assertJsonPath('data.items.0.custom', false)
+            ->assertJsonPath('data.items.1.name', 'laravel')
+            ->assertJsonPath('data.items.1.custom', false);
 
         $name = 'ut_' . uniqid();
 

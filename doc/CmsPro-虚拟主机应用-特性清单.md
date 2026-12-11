@@ -36,7 +36,7 @@
 - **文件**：`createDir`、`deleteDir`、`deleteFile`、`copyFile`、`readFile`、`saveFile`、`fileList`、`uploadFile`、`downloadToFile`、`unzip`
 - **计划任务 / 查询**：`addCrontab`、`delCrontab`、`executeCrontabScript`、`crontabLogs`、`queryTable`
 - **异步执行约定**：Linux CmsProPC 的 `/host/v1/crontab/execute` 与宝塔手动执行一致，启动脚本后立即返回 `started/pid`，脚本在独立会话中继续运行；SaaS 开通编排通过 `.done`/`.error` 标记和 `crontabLogs` 轮询结果，避免下载、解压、安装等长任务占住 HTTP 请求。
-- **伪静态片段语义**：`siteRewrite` / `setSiteRewrite` 只转发文本，不解析规则内容。伪静态文件由面板按 server 级片段加载，`location` 块可写；CmsProPC Linux 面板检测到片段自带 `location /` 时不再生成默认 `location /`，Windows 面板仍固定生成默认 `location /`（片段里重复写会报 `duplicate location "/"`）。站点管理页提示文案按 `meta` 返回的 `os` 自适应这两点差异，不再声称「Linux 只能写 location 内指令」。
+- **伪静态片段语义**：`siteRewrite` / `setSiteRewrite` 只转发文本，不解析规则内容。伪静态文件由面板按 server 级片段加载，`location` 块可写。两版面板（Windows 1.4.2+ / Linux）口径已统一：① 片段自带 `location /` 时不再生成默认 `location /`，由片段接管根路径（不再出现 `duplicate location "/"`）；② 站点没有入口 `index.php` 时，默认根路径用 `try_files $uri $uri/ =404;`，不把请求强行转发到 index.php；③ 伪静态文件存在但内容为空（内置模板「无伪静态」）时面板不生成任何根路径规则。站点管理页提示文案不再按 `os` 区分两种行为。
 
 ## 安全边界
 

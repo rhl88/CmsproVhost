@@ -23,6 +23,12 @@ class RewriteTemplateService
     public static function builtins(): array
     {
         return [
+            'none' => [
+                'label' => '无伪静态（纯静态 / PHP 直出）',
+                // 空片段：面板写入空文件，站点走 nginx 原生行为，不注入 index.php 兜底。
+                // 纯静态站、SPA、以及不需要重写的 PHP 程序选这一项。
+                'content' => '',
+            ],
             'laravel' => [
                 'label' => 'Laravel / CmsPro',
                 'content' => "location / {\n    try_files \$uri \$uri/ /index.php?\$query_string;\n}\n",
@@ -120,6 +126,10 @@ class RewriteTemplateService
         $safe = self::safeName($name);
         if ($safe === '') {
             throw new VhostApiException('模板名称不能为空，且至少包含一个字母、数字、汉字或下划线', 'rewrite-template');
+        }
+        // 内置模板只读：同名另存会生成一个永远删不掉的重复条目，直接拒绝。
+        if (isset(self::builtins()[$safe])) {
+            throw new VhostApiException('不能覆盖内置模板，请换一个名称', 'rewrite-template');
         }
 
         $dir = self::dir();

@@ -1500,12 +1500,11 @@ layui.use(['form', 'layer', 'jquery', 'element'], function () {
         }).join('');
         $('#phpVerList').html(options);
 
-        // 伪静态文件在 Linux（CmsProPC 新版）与 Windows 面板都按 server 级片段加载，
-        // location 块可以写；差异只在默认 location /：Linux 面板检测到片段自带 location /
-        // 会改由该片段接管根路径，Windows 面板仍固定生成默认 location /（重复会报错）。
-        var hint = res.data.os === 'linux'
-            ? '伪静态按 server 级片段加载（位于 server 内、location 之前），location 块可写；自己写了 location / 会用它接管根路径并替换面板默认的 try_files。不要写 server、http、root、listen 等块级或面板托管指令。'
-            : '伪静态按 server 级片段加载，location 块可写，但不要再写 location /（面板已生成默认 location /，重复会报 duplicate location）。不要写 server、http、root、listen 等块级或面板托管指令。';
+        // 伪静态文件按 server 级片段加载，location 块可以写。两版面板（Windows 1.4.2+ /
+        // Linux）同一口径：片段自己写了 location / 就由它接管根路径，面板不再生成默认
+        // location /，不会重复；没有入口 index.php 的纯静态站点默认 =404 兜底，
+        // 选中「无伪静态」（空片段）则面板不生成任何根路径规则。
+        var hint = '伪静态按 server 级片段加载，location 块可写；自己写了 location / 就由它接管根路径（面板不再生成默认 location /）。纯静态站点默认 404 兜底、不会强行转发到 index.php；选「无伪静态」则不加任何根路径规则。不要写 server、http、root、listen 等块级或面板托管指令。';
         $('#rewriteHint').html('<i class="fa fa-info-circle"></i> ' + esc(hint));
         // jQuery .attr 不会解码 HTML 实体，占位符里的换行要用真实换行符
         $('#rewriteArea').attr('placeholder', 'if (!-e $request_filename) {\n    rewrite ^(.*)$ /index.php?s=$1 last;\n}');
