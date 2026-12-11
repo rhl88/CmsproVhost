@@ -175,6 +175,17 @@ Route::post('/api/services/{service}/datadir', [ServiceController::class, 'migra
     ->whereIn('service', ['mysql'])
     ->name('services.datadir.migrate');
 
+// 内存保护与扩展包安装（host API v12）
+Route::get('/api/services/{service}/mem-guard', [ServiceController::class, 'memGuard'])
+    ->whereIn('service', ['mysql'])
+    ->name('services.mem-guard');
+Route::post('/api/services/{service}/mem-guard', [ServiceController::class, 'saveMemGuard'])
+    ->whereIn('service', ['mysql'])
+    ->name('services.mem-guard.save');
+Route::post('/api/services/{service}/extensions/install', [ServiceController::class, 'installExtension'])
+    ->whereIn('service', ['php'])
+    ->name('services.extensions.install');
+
 Route::post('/api/services/{service}/{action}', [ServiceController::class, 'action'])
     ->whereIn('service', ['nginx', 'php', 'mysql', 'redis'])
     ->whereIn('action', ['start', 'stop', 'restart', 'reload'])

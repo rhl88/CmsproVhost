@@ -726,6 +726,95 @@ layui.use(['layer', 'jquery', 'element'], function () {
         });
     }
 
+    function loadMemGuard() {
+        var box = $('#mgBox');
+        if (!box.length) { return; }
+        box.html('<div class="set-empty">加载中…</div>');
+        $.get(API + '/mysql/mem-guard', function (res) {
+            if (!res || res.code !== 0) {
+                box.html('<div class="set-empty" style="color:#f53f3f;">' + esc((res && res.message) || '读取内存保护状态失败') + '</div>');
+                return;
+            }
+            var d = res.data || {};
+            var btn = $('#mgToggle');
+            btn.data('enable', !!d.enabled).text(d.enabled ? '关闭' : '开启');
+            btn.toggleClass('layui-btn-danger', !!d.enabled);
+            $('#mgTip').text(d.note || '');
+            var pids = Array.isArray(d.pids) ? d.pids : [];
+            var html = '<div class="set-note">' + (d.enabled ? '已开启' : '未开启') + '</div>';
+            if (pids.length) {
+                html += '<div class="set-grid">';
+                pids.forEach(function (pid) {
+                    var v = (d.values && d.values[String(pid)]) || '—';
+                    html += '<div class="set-item"><div class="k">进程 ' + esc(pid) + '</div><div class="v">' + esc(v) + '</div></div>';
+                });
+                html += '</div>';
+            } else {
+                html += '<div class="set-note">MySQL 未运行，启动后会自动应用。</div>';
+            }
+            box.html(html);
+        }).fail(function (xhr) {
+            box.html('<div class="set-empty" style="color:#f53f3f;">' + esc((xhr.responseJSON && xhr.responseJSON.message) || '读取内存保护状态失败') + '</div>');
+        });
+    }
+
+    function toggleMemGuard() {
+        var enable = !$('#mgToggle').data('enable');
+        var tip = enable
+            ? '开启后 mysqld 会被标记为「永不被系统 OOM 杀死」，内存不足时系统会优先杀其他进程，严重时可能影响整机。确定开启？'
+            : '关闭后 mysqld 恢复正常优先级/OOM 评分。确定关闭？';
+        layer.confirm(tip, { icon: 3, title: enable ? '开启内存保护' : '关闭内存保护', btn: ['确定', '取消'] }, function (i) {
+            layer.close(i);
+            var load = layer.msg('正在应用…', { icon: 16, time: 0, shade: 0.1 });
+            $.post(API + '/mysql/mem-guard', { enable: enable ? 1 : 0 }, function (res) {
+                layer.close(load);
+                if (res && res.code === 0) {
+                    layer.msg(res.message || '已更新', { icon: 1, time: 3000 });
+                    loadMemGuard();
+                } else {
+                    layer.alert((res && res.message) || '设置失败', { icon: 2, title: '设置失败' });
+                }
+            }).fail(function (xhr) {
+                layer.close(load);
+                layer.alert((xhr.responseJSON && xhr.responseJSON.message) || '设置失败', { icon: 2, title: '设置失败' });
+            });
+        });
+    }
+
+    function installExtension() {
+        var name = String($('#extName').val() || '').trim().toLowerCase();
+        var url = String($('#extUrl').val() || '').trim();
+        if (!/^[a-z][a-z0-9_]{1,31}$/.test(name)) { layer.msg('扩展名只能是小写字母、数字、下划线', { icon: 2 }); return; }
+        if (!/^https?:\/\//i.test(url)) { layer.msg('请填写 http/https 下载地址', { icon: 2 }); return; }
+        layer.confirm('安装「' + esc(name) + '」会下载扩展包并重启 PHP，站点可能短暂中断。确定继续？', { icon: 3, title: '安装扩展包', btn: ['安装', '取消'] }, function (i) {
+            layer.close(i);
+            var load = layer.msg('正在下载并安装，PHP 会重启，请稍候…', { icon: 16, time: 0, shade: 0.2 });
+            $.ajax({
+                url: API + '/php/extensions/install',
+                type: 'POST',
+                data: { name: name, url: url },
+                timeout: 600000,
+                success: function (res) {
+                    layer.close(load);
+                    if (res && res.code === 0) {
+                        var d = res.data || {};
+                        layer.alert((res.message || '安装完成') + '<br><br>文件：' + esc(d.file || '') + '<br>来源：' + esc(d.source || ''), { icon: 1, title: '安装完成' });
+                        $('#extName').val('');
+                        $('#extUrl').val('');
+                        loadExtensions();
+                        loadDetail();
+                    } else {
+                        layer.alert((res && res.message) || '安装失败', { icon: 2, title: '安装失败' });
+                    }
+                },
+                error: function (xhr) {
+                    layer.close(load);
+                    layer.alert((xhr.responseJSON && xhr.responseJSON.message) || '安装失败', { icon: 2, title: '安装失败' });
+                }
+            });
+        });
+    }
+
     function loadNginxStatus() {
         var box = $('#nsBox');
         if (!box.length) { return; }
@@ -932,6 +1021,13 @@ layui.use(['layer', 'jquery', 'element'], function () {
         }
 
         if (setSvc.key === 'mysql') {
+            html += '<div class="set-sub">内存保护<span class="tip" id="mgTip"></span><span class="rt">'
+                + '<button type="button" class="layui-btn layui-btn-primary" id="mgRefresh"><i class="fa fa-refresh"></i> 刷新</button>'
+                + '<button type="button" class="layui-btn" id="mgToggle" data-permission="cmspro.vhost.service.operate">开启</button>'
+                + '</span></div><div id="mgBox"><div class="set-empty">加载中…</div></div>';
+        }
+
+        if (setSvc.key === 'mysql') {
             html += '<div class="set-sub">二进制日志<span class="tip" id="blState"></span><span class="rt">'
                 + '<button type="button" class="layui-btn layui-btn-primary" id="blRefresh"><i class="fa fa-refresh"></i> 刷新</button>'
                 + '<button type="button" class="layui-btn layui-btn-primary" id="blPurge" data-permission="cmspro.vhost.service.operate"><i class="fa fa-trash"></i> 清理旧日志</button>'
@@ -942,14 +1038,17 @@ layui.use(['layer', 'jquery', 'element'], function () {
         if (setSvc.key === 'php') {
             html += '<div class="set-sub">PHP 扩展<span class="tip">启停会重启 PHP</span><span class="rt">'
                 + '<button type="button" class="layui-btn layui-btn-primary" id="extRefresh"><i class="fa fa-refresh"></i> 刷新</button>'
-                + '</span></div><div class="ext-grid" id="extBox"><div class="set-empty">加载中…</div></div>';
+                + '</span></div><div class="ext-grid" id="extBox"><div class="set-empty">加载中…</div></div>'
+                + '<div class="set-bar" style="margin-top:8px;"><input class="layui-input" id="extName" style="width:150px;" placeholder="扩展名，如 redis">'
+                + '<input class="layui-input" id="extUrl" style="flex:1;min-width:260px;" placeholder="预编译扩展包地址（dll/so 或 zip/tar.gz）">'
+                + '<button type="button" class="layui-btn layui-btn-primary" id="extInstall" data-permission="cmspro.vhost.service.operate"><i class="fa fa-cloud-download"></i> 安装扩展包</button></div>'
+                + '<div class="set-note" style="margin:-2px 0 10px;">只安装预编译包，不做源码编译；扩展必须匹配当前 PHP 8.3 的线程安全与架构。</div>';
             if (!setDetail || setDetail.os !== 'windows') {
                 html += '<div class="set-sub">FPM 状态<span class="tip">直接读取 php-fpm status，无需开放外网</span><span class="rt">'
                     + '<button type="button" class="layui-btn layui-btn-primary" id="fpmRefresh"><i class="fa fa-refresh"></i> 刷新</button>'
                     + '</span></div><div id="fpmBox"><div class="set-empty">加载中…</div></div>';
             }
-            html += '<div class="set-sub">禁用函数<span class="tip">逗号或换行分隔；保存后重启 PHP</span></div>'
-                + '<textarea class="df-box" id="dfList" placeholder="例如：exec,passthru,shell_exec,system"></textarea>'
+            html += '<div class="set-sub">禁用函数<span class="tip">逗号或换行分隔；保存后重启 PHP</span></div>'                + '<textarea class="df-box" id="dfList" placeholder="例如：exec,passthru,shell_exec,system"></textarea>'
                 + '<div class="set-actions"><button type="button" class="layui-btn" id="dfSave" data-permission="cmspro.vhost.service.operate"><i class="fa fa-save"></i> 保存并重启 PHP</button></div>'
                 + '<div class="set-sub">会话<span class="tip" id="sessTip"></span><span class="rt">'
                 + '<button type="button" class="layui-btn layui-btn-primary" id="sessClear" data-permission="cmspro.vhost.service.operate"><i class="fa fa-eraser"></i> 清理过期会话</button>'
@@ -965,6 +1064,9 @@ layui.use(['layer', 'jquery', 'element'], function () {
         $('#nsRefresh').on('click', loadNginxStatus);
         $('#nsToggle').on('click', function () { toggleNginxStatus(!$('#nsToggle').data('enable')); });
         $('#ddMigrate').on('click', migrateDataDir);
+        $('#mgRefresh').on('click', loadMemGuard);
+        $('#mgToggle').on('click', toggleMemGuard);
+        $('#extInstall').on('click', installExtension);
         $('#fpmRefresh').on('click', loadFpmStatus);
         $('#blRefresh').on('click', loadBinlogs);
         $('#blPurge').on('click', purgeBinlogs);
@@ -977,7 +1079,7 @@ layui.use(['layer', 'jquery', 'element'], function () {
         $('#sessClear').on('click', clearSession);
         $('#phpInfoBtn').on('click', showPhpInfo);
 
-        if (setSvc.key === 'mysql') { loadBinlogs(); }
+        if (setSvc.key === 'mysql') { loadBinlogs(); loadMemGuard(); }
         if (setSvc.key === 'nginx') { loadNginxStatus(); }
         if (setSvc.key === 'php') {
             loadExtensions();

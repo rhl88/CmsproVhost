@@ -417,6 +417,54 @@ class VhostServiceAdminTest extends VhostTestCase
             && $request['path'] === '/data/mysql');
     }
 
+    public function test_mysql_mem_guard_and_php_extension_install(): void
+    {
+        $this->actingAdmin();
+        Http::fake(function (Request $request) {
+            $url = $request->url();
+            if (str_contains($url, '/host/v1/mysql/mem-guard')) {
+                return Http::response(['ok' => true, 'data' => [
+                    'enabled' => true, 'supported' => true,
+                    'pids' => [1234], 'values' => ['1234' => '-1000'],
+                    'note' => '已开启',
+                ]]);
+            }
+            if (str_contains($url, '/host/v1/php/extensions/install')) {
+                return Http::response(['ok' => true, 'data' => [
+                    'name' => 'redis', 'file' => '/opt/cmspro/runtime/php/lib/php/extensions/redis.so',
+                    'source' => 'redis.so', 'size' => 1024, 'loaded' => true,
+                ]]);
+            }
+
+            return Http::response(['ok' => true, 'data' => true]);
+        });
+
+        $this->getJson(self::BASE . '/api/services/mysql/mem-guard')
+            ->assertOk()
+            ->assertJsonPath('data.enabled', true)
+            ->assertJsonPath('data.values.1234', '-1000');
+
+        $this->postJson(self::BASE . '/api/services/mysql/mem-guard', ['enable' => 1])
+            ->assertOk()
+            ->assertJsonPath('code', 0);
+
+        $this->postJson(self::BASE . '/api/services/php/extensions/install', [
+            'name' => 'redis',
+            'url' => 'https://example.com/php_redis-6.3.0-8.3-nts-x64.zip',
+        ])->assertOk()
+            ->assertJsonPath('data.name', 'redis')
+            ->assertJsonPath('data.loaded', true);
+
+        $this->postJson(self::BASE . '/api/services/php/extensions/install', [
+            'name' => '../evil',
+            'url' => 'https://example.com/x.zip',
+        ])->assertStatus(422);
+
+        Http::assertSent(fn (Request $request) => str_contains($request->url(), '/host/v1/php/extensions/install')
+            && $request['name'] === 'redis'
+            && str_contains((string) $request['url'], 'php_redis'));
+    }
+
     public function test_clear_log_truncates_via_panel(): void
     {
         $this->actingAdmin();

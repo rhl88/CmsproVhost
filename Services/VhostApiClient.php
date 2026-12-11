@@ -519,6 +519,33 @@ class VhostApiClient
         return is_array($data) ? $data : [];
     }
 
+    /** MySQL 内存保护状态 @return array<string,mixed> */
+    public function mysqlMemGuard(): array
+    {
+        $data = $this->request('/host/v1/mysql/mem-guard');
+
+        return is_array($data) ? $data : [];
+    }
+
+    /** 开启/关闭 MySQL 内存保护 @return array<string,mixed> */
+    public function setMysqlMemGuard(bool $enable): array
+    {
+        $data = $this->request('/host/v1/mysql/mem-guard', ['enable' => $enable], true, 120);
+
+        return is_array($data) ? $data : [];
+    }
+
+    /** 安装预编译 PHP 扩展包（url 指向 dll/so 或 zip/tar.gz） @return array<string,mixed> */
+    public function installPhpExtension(string $name, string $url): array
+    {
+        $data = $this->request('/host/v1/php/extensions/install', [
+            'name' => $name,
+            'url' => $url,
+        ], true, 600);
+
+        return is_array($data) ? $data : [];
+    }
+
     public function sitesPath(): ?string
     {
         $path = $this->request('/host/v1/sites-path');

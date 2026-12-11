@@ -823,6 +823,74 @@ class ServiceController extends BaseController
         }
     }
 
+    /** MySQL 内存保护状态 */
+    public function memGuard(string $service): JsonResponse
+    {
+        if (! $this->hasPermission('service.operate')) {
+            return $this->forbidden('查看服务状态');
+        }
+        if (strtolower(trim($service)) !== 'mysql') {
+            return response()->json(ApiResponse::error(40001, '仅 MySQL 支持内存保护'));
+        }
+
+        try {
+            return response()->json(ApiResponse::success(
+                VhostConnectionService::client()->mysqlMemGuard()
+            ));
+        } catch (Throwable $e) {
+            return response()->json(ApiResponse::error(50001, '读取内存保护状态失败：' . $e->getMessage()));
+        }
+    }
+
+    /** 开启/关闭 MySQL 内存保护 */
+    public function saveMemGuard(Request $request, string $service): JsonResponse
+    {
+        if (! $this->hasPermission('service.operate')) {
+            return $this->forbidden('管理服务');
+        }
+        if (strtolower(trim($service)) !== 'mysql') {
+            return response()->json(ApiResponse::error(40001, '仅 MySQL 支持内存保护'));
+        }
+        $validated = $request->validate(['enable' => 'required|boolean']);
+
+        try {
+            $data = VhostConnectionService::client()->setMysqlMemGuard((bool) $validated['enable']);
+
+            return response()->json(ApiResponse::success(
+                $data,
+                ! empty($validated['enable']) ? '内存保护已开启' : '内存保护已关闭'
+            ));
+        } catch (Throwable $e) {
+            return response()->json(ApiResponse::error(50001, '设置内存保护失败：' . $e->getMessage()));
+        }
+    }
+
+    /** 安装预编译 PHP 扩展包 */
+    public function installExtension(Request $request, string $service): JsonResponse
+    {
+        if (! $this->hasPermission('service.operate')) {
+            return $this->forbidden('管理服务');
+        }
+        if (strtolower(trim($service)) !== 'php') {
+            return response()->json(ApiResponse::error(40001, '仅 PHP 支持扩展安装'));
+        }
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'regex:/^[a-z][a-z0-9_]{1,31}$/'],
+            'url' => 'required|url|max:1000',
+        ]);
+
+        try {
+            $data = VhostConnectionService::client()->installPhpExtension(
+                (string) $validated['name'],
+                (string) $validated['url']
+            );
+
+            return response()->json(ApiResponse::success($data, '扩展已安装并启用'));
+        } catch (Throwable $e) {
+            return response()->json(ApiResponse::error(50001, '安装扩展失败：' . $e->getMessage()));
+        }
+    }
+
     private function humanSize(int $bytes): string
     {
         if ($bytes >= 1073741824) {

@@ -2,7 +2,7 @@
     "id": "cmspro.vhost",
     "name": "虚拟主机",
     "description": "CmsProPC 虚拟主机桥接应用：封装控制面板 API，为 CmsproSaas 提供站点、数据库、文件与服务的统一调度能力；并可对外转发面板调用，供中心 Saas 管理多节点。",
-    "version": "1.15.0",
+    "version": "1.16.0",
     "author": "CmsPro",
     "author_url": "https://www.cmspro.cn",
     "icon": "fa fa-server",
