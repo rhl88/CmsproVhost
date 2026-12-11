@@ -1149,6 +1149,120 @@ class SiteController extends BaseController
     }
 
     /**
+     * 网站目录树：按绝对路径懒加载子目录。
+     *
+     * 与 directories() 不同，这里不限制在站点根目录内，供「选择目录」弹窗浏览
+     * 面板可访问的磁盘目录；仅返回目录，文件不进入树。
+     */
+    public function browseDirectories(Request $request, string $id): JsonResponse
+    {
+        if (! $this->hasPermission('site.view')) {
+            return $this->forbidden('查看站点目录');
+        }
+
+        $siteId = (int) $id;
+        if ($siteId <= 0) {
+            return response()->json(ApiResponse::error(40001, '站点 ID 无效'));
+        }
+
+        $path = trim((string) $request->query('path', ''));
+        if (! $this->isAbsoluteDirPath($path)) {
+            return response()->json(ApiResponse::error(40001, '请输入有效的绝对目录路径'));
+        }
+
+        try {
+            $client = VhostConnectionService::client();
+            $site = $this->findSite($client->sites(), $siteId);
+        } catch (Throwable $e) {
+            return response()->json(ApiResponse::error(50001, '站点信息读取失败：' . $e->getMessage()));
+        }
+
+        if ($site === null) {
+            return response()->json(ApiResponse::error(40401, '站点不存在'));
+        }
+
+        try {
+            $dirs = [];
+            foreach ($client->fileList($path) as $item) {
+                $name = trim((string) ($item['name'] ?? ''));
+                if ($name === '' || $name === '.' || $name === '..' || empty($item['is_dir'])) {
+                    continue;
+                }
+
+                $fullPath = trim((string) ($item['path'] ?? ''));
+                if (! $this->isAbsoluteDirPath($fullPath)) {
+                    $fullPath = $this->joinDirPath($path, $name);
+                } else {
+                    $fullPath = str_replace('\\', '/', $fullPath);
+                }
+
+                $dirs[] = [
+                    'name' => $name,
+                    'path' => $fullPath,
+                    'title' => $name,
+                ];
+            }
+
+            usort($dirs, static fn (array $a, array $b): int => strnatcasecmp($a['name'], $b['name']));
+
+            return response()->json(ApiResponse::success([
+                'path' => str_replace('\\', '/', $path),
+                'parent' => $this->parentDirPath($path),
+                'items' => $dirs,
+            ]));
+        } catch (VhostApiException $e) {
+            return response()->json(ApiResponse::error(50001, '读取目录失败：' . $e->getMessage()));
+        } catch (Throwable $e) {
+            return response()->json(ApiResponse::error(50001, '读取目录失败：' . $e->getMessage()));
+        }
+    }
+
+    private function isAbsoluteDirPath(string $path): bool
+    {
+        $path = trim($path);
+        if ($path === '') {
+            return false;
+        }
+
+        if (str_starts_with($path, '/')) {
+            return true;
+        }
+
+        return strlen($path) >= 3
+            && ctype_alpha($path[0])
+            && $path[1] === ':'
+            && in_array($path[2], ['/', '\\'], true);
+    }
+
+    private function joinDirPath(string $base, string $name): string
+    {
+        return rtrim(str_replace('\\', '/', $base), '/') . '/' . $name;
+    }
+
+    private function parentDirPath(string $path): ?string
+    {
+        $clean = rtrim(str_replace('\\', '/', trim($path)), '/');
+        if ($clean === '' || preg_match('/^[A-Za-z]:$/', $clean) === 1) {
+            return null;
+        }
+
+        $pos = strrpos($clean, '/');
+        if ($pos === false) {
+            return null;
+        }
+        if ($pos === 0) {
+            return '/';
+        }
+
+        $parent = substr($clean, 0, $pos);
+        if (preg_match('/^[A-Za-z]:$/', $parent) === 1) {
+            $parent .= '/';
+        }
+
+        return $parent;
+    }
+
+    /**
      * 为已有站点补建数据库（幂等：已建库直接返回现有凭据）。
      *
      * 老站点在「建站即建库」上线前创建，没有凭据记录，管理页用此接口补齐。

@@ -32,6 +32,8 @@ Route::post('/api/sites/{id}/database', [SiteController::class, 'createDatabase'
 Route::post('/api/sites/{id}/database/reset', [SiteController::class, 'resetDatabase'])->whereNumber('id')->name('sites.database.reset');
 // 运行目录候选（站点目录下的一级子目录）
 Route::get('/api/sites/{id}/directories', [SiteController::class, 'directories'])->whereNumber('id')->name('sites.directories');
+// 网站目录树选择器：按绝对路径懒加载子目录
+Route::get('/api/sites/{id}/browse-dirs', [SiteController::class, 'browseDirectories'])->whereNumber('id')->name('sites.browse-dirs');
 Route::post('/api/sites/{id}/domains', [SiteController::class, 'syncDomains'])->whereNumber('id')->name('sites.domains');
 Route::post('/api/sites/{id}/rewrite', [SiteController::class, 'saveRewrite'])->whereNumber('id')->name('sites.rewrite');
 Route::post('/api/sites/{id}/ssl', [SiteController::class, 'saveSsl'])->whereNumber('id')->name('sites.ssl');

@@ -85,6 +85,22 @@
         .log-meta { font-size: 12px; color: #8a8f99; margin: 8px 0; word-break: break-all; }
         .switch-line { display: flex; align-items: center; gap: 12px; }
         .switch-line .desc { font-size: 12px; color: #8a8f99; }
+        .dir-picker { padding: 14px 16px 10px; }
+        .dp-toolbar { display: flex; gap: 8px; margin-bottom: 10px; }
+        .dp-toolbar .layui-input { height: 34px; flex: 1; min-width: 0; }
+        .dp-toolbar .layui-btn { height: 34px; line-height: 34px; padding: 0 14px; }
+        .dp-tree { height: 360px; overflow: auto; border: 1px solid #e5e6eb; border-radius: 6px; background: #fff; padding: 8px; font-size: 13px; }
+        .dp-node { display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 6px; border-radius: 4px; cursor: pointer; user-select: none; white-space: nowrap; }
+        .dp-node:hover { background: #f2f8f7; }
+        .dp-node.selected { background: #e8f7f5; color: #0f9c8f; font-weight: 600; }
+        .dp-node .dp-arrow { width: 14px; color: #86909c; font-size: 10px; text-align: center; transition: transform .15s; }
+        .dp-node.expanded .dp-arrow { transform: rotate(90deg); }
+        .dp-node .fa-folder { color: #f7ba2a; }
+        .dp-node .dp-name { overflow: hidden; text-overflow: ellipsis; }
+        .dp-children { margin-left: 18px; }
+        .dp-empty, .dp-loading { color: #86909c; font-size: 12px; padding: 4px 8px; }
+        .dp-current { margin-top: 10px; font-size: 12px; color: #4e5969; word-break: break-all; }
+        .dp-current b { color: #0f9c8f; }
     </style>
 </head>
 <body>
@@ -247,6 +263,7 @@
                             <label class="layui-form-label">网站目录<i class="layui-icon layui-icon-tips field-tips" data-tips="站点根目录的绝对路径，需已存在且为目录"></i></label>
                             <div class="layui-input-block inline-form">
                                 <input type="text" id="fPath" class="layui-input w-320" placeholder="/www/wwwroot/example.com" autocomplete="off">
+                                <button type="button" class="layui-btn layui-btn-primary layui-btn-sm" id="btnPickPath" data-permission="cmspro.vhost.site.operate"><i class="fa fa-folder-open-o"></i> 选择目录</button>
                                 <button type="button" class="layui-btn layui-btn-primary layui-btn-sm" id="btnSavePath" data-permission="cmspro.vhost.site.operate">保存目录</button>
                             </div>
                         </div>
@@ -933,13 +950,30 @@ layui.use(['form', 'layer', 'jquery', 'element'], function () {
         var b = bindings[idx];
         var html = '<div style="padding:14px 16px;">'
             + '<div style="font-size:12px;color:#8a8f99;margin-bottom:8px;">' + esc(b.domain) + ' → /' + esc(b.dir) + '</div>'
-            + '<textarea id="bindRewriteArea" class="code-area" style="height:300px;" spellcheck="false"></textarea>'
+            + '<div class="layui-form" style="margin-bottom:10px;">'
+            + '<div class="layui-form-item" style="margin-bottom:0;">'
+            + '<label class="layui-form-label">模板</label>'
+            + '<div class="layui-input-block" style="margin-left:80px;">'
+            + '<div class="inline-form">'
+            + '<select id="bindTpl" style="width:260px;"></select>'
+            + '<button type="button" class="layui-btn layui-btn-primary layui-btn-sm" id="btnBindTplApply">应用模板</button>'
+            + '</div></div></div></div>'
+            + '<textarea id="bindRewriteArea" class="code-area" style="height:280px;" spellcheck="false"></textarea>'
             + '</div>';
         layer.open({
-            type: 1, title: '子目录伪静态', area: ['720px', '480px'], shadeClose: false,
+            type: 1, title: '子目录伪静态', area: ['720px', '520px'], maxmin: true, shadeClose: false,
             content: html,
             btn: ['保存', '取消'],
-            success: function () { $('#bindRewriteArea').val(b.rewrite || ''); },
+            success: function () {
+                $('#bindRewriteArea').val(b.rewrite || '');
+                ensureTemplates(function () {
+                    $('#bindTpl').html(templateOptionsHtml(''));
+                    form.render('select');
+                });
+                $('#btnBindTplApply').on('click', function () {
+                    applyTemplateToArea($('#bindTpl').val(), $('#bindRewriteArea'), false);
+                });
+            },
             yes: function (i) {
                 var val = String($('#bindRewriteArea').val() || '');
                 request('POST', BASE + '/dir-bindings/update', {
@@ -1120,19 +1154,43 @@ layui.use(['form', 'layer', 'jquery', 'element'], function () {
         $.get(API + '/rewrite-templates', function (res) {
             if (!res || res.code !== 0) { return; }
             templates = res.data.items || [];
-            var builtin = '', custom = '';
-            templates.forEach(function (t) {
-                var opt = '<option value="' + esc(t.name) + '">' + esc(t.label || t.name) + '</option>';
-                if (t.custom) { custom += opt; } else { builtin += opt; }
-            });
-            var html = '<option value="">— 选择模板 —</option>';
-            if (builtin) { html += '<optgroup label="内置模板">' + builtin + '</optgroup>'; }
-            if (custom) { html += '<optgroup label="已另存模板">' + custom + '</optgroup>'; }
-            $('#rewriteTpl').html(html);
+            $('#rewriteTpl').html(templateOptionsHtml(current));
             // 保持原选择，避免刷新列表时把用户刚选的模板清掉
             if (current && findTemplate(current)) { $('#rewriteTpl').val(current); }
             form.render('select');
+            updateTemplateDeleteState();
         });
+    }
+
+    function templateOptionsHtml(selected) {
+        var builtin = '', custom = '';
+        templates.forEach(function (t) {
+            var opt = '<option value="' + esc(t.name) + '">' + esc(t.label || t.name) + '</option>';
+            if (t.custom) { custom += opt; } else { builtin += opt; }
+        });
+        var html = '<option value="">— 选择模板 —</option>';
+        if (builtin) { html += '<optgroup label="内置模板">' + builtin + '</optgroup>'; }
+        if (custom) { html += '<optgroup label="已另存模板">' + custom + '</optgroup>'; }
+        return html;
+    }
+
+    function updateTemplateDeleteState() {
+        var tpl = findTemplate(String($('#rewriteTpl').val() || ''));
+        var $btn = $('#btnTplDelete');
+        if (!tpl || !tpl.custom) {
+            $btn.addClass('layui-btn-disabled').prop('disabled', true);
+            $btn.attr('title', tpl && !tpl.custom ? '内置模板不可删除' : '请先选择模板');
+        } else {
+            $btn.removeClass('layui-btn-disabled').prop('disabled', false).removeAttr('title');
+        }
+    }
+
+    function ensureTemplates(done) {
+        if (templates.length) { done(); return; }
+        $.get(API + '/rewrite-templates', function (res) {
+            if (res && res.code === 0) { templates = res.data.items || []; }
+            done();
+        }).fail(function () { done(); });
     }
 
     function findTemplate(name) {
@@ -1144,7 +1202,7 @@ layui.use(['form', 'layer', 'jquery', 'element'], function () {
 
     // 每次选择/应用模板都重新拉一次模板列表（另存模板直接读磁盘），
     // 保证拿到的是最新文件内容，而不是页面打开时的缓存。
-    function applyTemplate(name) {
+    function applyTemplateToArea(name, $area, saveHint) {
         name = String(name || '');
         if (!name) { return; }
         $.get(API + '/rewrite-templates', function (res) {
@@ -1159,13 +1217,26 @@ layui.use(['form', 'layer', 'jquery', 'element'], function () {
                 loadTemplates();
                 return;
             }
-            $('#rewriteArea').val(tpl.content || '');
-            layer.msg('已加载模板「' + (tpl.label || tpl.name) + '」，点「保存伪静态」后生效', { icon: 1, time: 2200 });
+            $area.val(tpl.content || '');
+            var text = '已加载模板「' + (tpl.label || tpl.name) + '」';
+            if (saveHint) { text += '，点「保存伪静态」后生效'; }
+            layer.msg(text, { icon: 1, time: 2200 });
         }).fail(errMsg);
+    }
+
+    function applyTemplate(name) {
+        applyTemplateToArea(name, $('#rewriteArea'), true);
     }
 
     form.on('select(rewriteTpl)', function (data) {
         applyTemplate(String(data.value || ''));
+        updateTemplateDeleteState();
+    });
+
+    form.on('select(bindTpl)', function (data) {
+        if ($('#bindRewriteArea').length) {
+            applyTemplateToArea(String(data.value || ''), $('#bindRewriteArea'), false);
+        }
     });
 
     $('#btnTplApply').on('click', function () {
@@ -1439,6 +1510,168 @@ layui.use(['form', 'layer', 'jquery', 'element'], function () {
         // jQuery .attr 不会解码 HTML 实体，占位符里的换行要用真实换行符
         $('#rewriteArea').attr('placeholder', 'if (!-e $request_filename) {\n    rewrite ^(.*)$ /index.php?s=$1 last;\n}');
     });
+
+    // ── 网站目录树选择器 ──
+    var dirPicker = { selected: '', root: '', cache: {} };
+
+    function dpJoin(base, name) {
+        return String(base || '').replace(/[\\/]+$/, '') + '/' + name;
+    }
+
+    function dpParent(path) {
+        var clean = String(path || '').replace(/[\\/]+$/, '');
+        if (clean === '' || /^[A-Za-z]:$/.test(clean)) { return null; }
+        var pos = Math.max(clean.lastIndexOf('/'), clean.lastIndexOf('\\'));
+        if (pos <= 0) { return /^[A-Za-z]:$/.test(clean) ? clean + '/' : '/'; }
+        var parent = clean.slice(0, pos);
+        if (/^[A-Za-z]:$/.test(parent)) { parent += '/'; }
+        return parent || '/';
+    }
+
+    function dpIsAbsolute(path) {
+        path = String(path || '').trim();
+        return path.charAt(0) === '/' || (/^[A-Za-z]:[\\/]/.test(path));
+    }
+
+    function dpNodeHtml(item, isParent) {
+        var path = String(item.path || '');
+        var name = isParent ? '..（上级目录）' : String(item.name || '');
+        return '<div class="dp-node' + (isParent ? ' dp-parent' : '') + '" data-path="' + esc(path) + '" title="' + esc(path) + '">'
+            + '<span class="dp-arrow"><i class="fa fa-caret-right"></i></span>'
+            + '<i class="fa ' + (isParent ? 'fa-level-up' : 'fa-folder') + '"></i>'
+            + '<span class="dp-name">' + esc(name) + '</span></div>'
+            + '<div class="dp-children" data-child="' + esc(path) + '"></div>';
+    }
+
+    function dpRenderItems($container, data) {
+        var html = '';
+        if (data.parent) {
+            html += dpNodeHtml({ path: data.parent, name: '..' }, true);
+        }
+        (data.items || []).forEach(function (item) {
+            html += dpNodeHtml(item, false);
+        });
+        $container.html(html || '<div class="dp-empty">当前目录没有子目录</div>');
+    }
+
+    function dpLoad(path, $container, isRoot) {
+        $container.html('<div class="dp-loading">目录读取中…</div>');
+        $.get(BASE + '/browse-dirs', { path: path }, function (res) {
+            if (!res || res.code !== 0 || !res.data) {
+                $container.html('<div class="dp-empty">' + esc((res && res.message) || '目录读取失败') + '</div>');
+                return;
+            }
+            dirPicker.cache[path] = res.data;
+            dpRenderItems($container, res.data);
+            if (isRoot) {
+                dirPicker.root = res.data.path || path;
+                $('#dpPath').val(dirPicker.root);
+            }
+        }).fail(function (xhr) {
+            var msg = '目录读取失败';
+            try { msg = JSON.parse(xhr.responseText).message || msg; } catch (e) {}
+            $container.html('<div class="dp-empty">' + esc(msg) + '</div>');
+        });
+    }
+
+    function dpNavigate(path) {
+        path = String(path || '').trim();
+        if (!dpIsAbsolute(path)) { layer.msg('请输入绝对目录路径', { icon: 0 }); return; }
+        dirPicker.root = path;
+        dirPicker.selected = path;
+        $('#dpPath').val(path);
+        $('#dpCurrent').html('当前选择：<b>' + esc(path) + '</b>');
+        dpLoad(path, $('#dpTree'), true);
+    }
+
+    function openDirPicker() {
+        var current = String($('#fPath').val() || '').trim();
+        dirPicker.selected = current;
+        dirPicker.root = current;
+        dirPicker.cache = {};
+
+        layer.open({
+            type: 1,
+            title: '选择网站目录',
+            area: ['680px', '560px'],
+            maxmin: true,
+            shadeClose: false,
+            content: '<div class="dir-picker">'
+                + '<div class="dp-toolbar">'
+                + '<input type="text" id="dpPath" class="layui-input" placeholder="输入绝对路径，如 /www/wwwroot 或 D:/www">'
+                + '<button type="button" class="layui-btn layui-btn-primary" id="dpGo">转到</button>'
+                + '<button type="button" class="layui-btn layui-btn-primary" id="dpRefresh"><i class="fa fa-refresh"></i></button>'
+                + '</div>'
+                + '<div class="dp-tree" id="dpTree"><div class="dp-loading">正在打开目录…</div></div>'
+                + '<div class="dp-current" id="dpCurrent">当前选择：<b>' + esc(current || '未选择') + '</b></div>'
+                + '</div>',
+            btn: ['选择此目录', '取消'],
+            success: function () {
+                if (current && dpIsAbsolute(current)) {
+                    dpNavigate(current);
+                } else {
+                    $('#dpTree').html('<div class="dp-empty">请输入或选择一个绝对目录路径</div>');
+                }
+
+                $('#dpGo').on('click', function () { dpNavigate($('#dpPath').val()); });
+                $('#dpPath').on('keydown', function (e) {
+                    if (e.keyCode === 13) { e.preventDefault(); dpNavigate($(this).val()); }
+                });
+                $('#dpRefresh').on('click', function () {
+                    delete dirPicker.cache[dirPicker.root];
+                    dpNavigate(dirPicker.root || $('#dpPath').val());
+                });
+
+                $('#dpTree').on('click', '.dp-node', function (e) {
+                    var $node = $(this);
+                    var path = String($node.data('path') || '');
+                    if (!path) { return; }
+
+                    if ($(e.target).hasClass('dp-arrow') || $(e.target).closest('.dp-arrow').length) {
+                        if ($node.hasClass('dp-parent')) { return; }
+                        var $child = $node.next('.dp-children');
+                        if ($node.hasClass('expanded')) {
+                            $node.removeClass('expanded');
+                            $child.hide();
+                            return;
+                        }
+                        $node.addClass('expanded');
+                        $child.show();
+                        if (!$child.data('loaded')) {
+                            $child.data('loaded', 1);
+                            dpLoad(path, $child, false);
+                        }
+                        return;
+                    }
+
+                    if ($node.hasClass('dp-parent')) {
+                        dpNavigate(path);
+                        return;
+                    }
+
+                    $('#dpTree .dp-node.selected').removeClass('selected');
+                    $node.addClass('selected');
+                    dirPicker.selected = path;
+                    $('#dpCurrent').html('当前选择：<b>' + esc(path) + '</b>');
+                });
+
+                $('#dpTree').on('dblclick', '.dp-node:not(.dp-parent)', function () {
+                    $(this).find('.dp-arrow').trigger('click');
+                });
+            },
+            yes: function (index) {
+                if (!dirPicker.selected || !dpIsAbsolute(dirPicker.selected)) {
+                    layer.msg('请先选择一个目录', { icon: 0 });
+                    return;
+                }
+                $('#fPath').val(dirPicker.selected);
+                layer.close(index);
+                layer.msg('已选择目录，记得点击「保存目录」', { icon: 1, time: 1800 });
+            }
+        });
+    }
+
+    $('#btnPickPath').on('click', openDirPicker);
 
     // 运行目录 / 子目录候选：站点目录下的一级子目录（面板不可达时保留手动输入）
     function loadBindingDirs() {

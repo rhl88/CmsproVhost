@@ -79,6 +79,11 @@ class VhostSiteManageTest extends VhostTestCase
             ->assertSee('lay-filter="sslTab"', false)
             ->assertSee('DEFAULT_DOCS', false)
             ->assertSee('HOTLINK_DEFAULT_EXTS', false)
+            ->assertSee('btnPickPath', false)
+            ->assertSee('dpTree', false)
+            ->assertSee('bindTpl', false)
+            ->assertSee('btnBindTplApply', false)
+            ->assertSee('templateOptionsHtml', false)
             // 面板已把伪静态文件改成 server 级 include，提示不能再声称「只能写 location 内指令」
             ->assertDontSee('include 在 location / 内', false)
             ->assertSee('server 级片段', false);
@@ -134,6 +139,54 @@ class VhostSiteManageTest extends VhostTestCase
             ->assertJsonPath('data.items.0.name', '/');
 
         $this->assertNotSame('', (string) $res->json('data.warning'));
+    }
+
+    public function test_browse_directories_returns_only_dirs_and_parent(): void
+    {
+        $this->actingAdmin();
+        Http::fake(function (Request $request) {
+            if (str_contains($request->url(), '/host/v1/site/list')) {
+                return Http::response(['ok' => true, 'data' => [$this->site()]]);
+            }
+            if (str_contains($request->url(), '/host/v1/files/list')) {
+                return Http::response(['ok' => true, 'data' => [
+                    'path' => '/www',
+                    'items' => [
+                        ['name' => 'public', 'path' => '/www/public', 'is_dir' => true],
+                        ['name' => 'index.php', 'path' => '/www/index.php', 'is_dir' => false],
+                        ['name' => 'logs', 'path' => '/www/logs', 'is_dir' => true],
+                        ['name' => '..', 'is_dir' => true],
+                    ],
+                ]]);
+            }
+
+            return Http::response(['ok' => true]);
+        });
+
+        $res = $this->getJson(self::BASE . '/api/sites/9/browse-dirs?path=' . urlencode('/www'))
+            ->assertOk()
+            ->assertJsonPath('code', 0)
+            ->assertJsonPath('data.path', '/www')
+            ->assertJsonPath('data.parent', '/')
+            ->assertJsonPath('data.items.0.name', 'logs')
+            ->assertJsonPath('data.items.1.name', 'public')
+            ->assertJsonPath('data.items.1.path', '/www/public');
+
+        $this->assertCount(2, $res->json('data.items'));
+        Http::assertSent(fn (Request $request) => str_contains($request->url(), '/host/v1/files/list')
+            && str_contains($request->url(), 'path=%2Fwww'));
+    }
+
+    public function test_browse_directories_rejects_invalid_absolute_path(): void
+    {
+        $this->actingAdmin();
+        $this->fakePanel();
+
+        $this->getJson(self::BASE . '/api/sites/9/browse-dirs?path=relative/path')
+            ->assertOk()
+            ->assertJsonPath('code', 40001);
+
+        Http::assertNotSent(fn (Request $request) => str_contains($request->url(), '/host/v1/files/list'));
     }
 
     public function test_manage_page_404_for_unknown_site(): void
