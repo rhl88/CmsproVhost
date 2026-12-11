@@ -321,6 +321,157 @@ class VhostApiClient
         return is_array($data) ? $data : [];
     }
 
+    // ══ 服务参数与进阶运维（host API v10）══════════════════════════════
+
+    /**
+     * 服务可编辑参数表（含当前值）。
+     *
+     * @return array{name:string,file:string,items:array<int,array<string,mixed>>}
+     */
+    public function serviceParams(string $name): array
+    {
+        $data = $this->request('/host/v1/service/params', ['name' => $name]);
+
+        return [
+            'name' => (string) ($data['name'] ?? $name),
+            'file' => (string) ($data['file'] ?? ''),
+            'items' => is_array($data['items'] ?? null) ? $data['items'] : [],
+        ];
+    }
+
+    /**
+     * 保存服务参数（面板备份 → 写入 → 校验 → 失败回滚）。
+     *
+     * @param  array<string,string>  $values
+     * @return array<string,mixed>
+     */
+    public function saveServiceParams(string $name, array $values, bool $reload = false): array
+    {
+        $data = $this->request('/host/v1/service/params', [
+            'name' => $name,
+            'values' => $values,
+            'reload' => $reload,
+        ], true, 180);
+
+        return is_array($data) ? $data : [];
+    }
+
+    /**
+     * 修改 MySQL / Redis 监听端口（面板会同步自身配置并重启服务）。
+     *
+     * @return array<string,mixed>
+     */
+    public function changeServicePort(string $name, int $port): array
+    {
+        $data = $this->request('/host/v1/service/port', [
+            'name' => $name,
+            'port' => $port,
+        ], true, 180);
+
+        return is_array($data) ? $data : [];
+    }
+
+    /**
+     * 清空指定服务日志。
+     *
+     * @return array<string,mixed>
+     */
+    public function clearServiceLog(string $name, string $type = ''): array
+    {
+        $data = $this->request('/host/v1/service/log/clear', [
+            'name' => $name,
+            'type' => $type,
+        ], true);
+
+        return is_array($data) ? $data : [];
+    }
+
+    /** MySQL 二进制日志状态与列表 @return array<string,mixed> */
+    public function mysqlBinlogs(): array
+    {
+        $data = $this->request('/host/v1/mysql/binlogs');
+
+        return is_array($data) ? $data : [];
+    }
+
+    /** 清理当前时间之前的二进制日志 @return array<string,mixed> */
+    public function purgeMysqlBinlogs(): array
+    {
+        $data = $this->request('/host/v1/mysql/binlogs/purge', [], true, 180);
+
+        return is_array($data) ? $data : [];
+    }
+
+    /** 开关 MySQL 二进制日志（需重启 MySQL） @return array<string,mixed> */
+    public function toggleMysqlBinlog(bool $enable): array
+    {
+        $data = $this->request('/host/v1/mysql/binlogs/toggle', ['enable' => $enable], true, 300);
+
+        return is_array($data) ? $data : [];
+    }
+
+    /** PHP 扩展列表 @return array<string,mixed> */
+    public function phpExtensions(): array
+    {
+        $data = $this->request('/host/v1/php/extensions');
+
+        return is_array($data) ? $data : [];
+    }
+
+    /** 启用/停用 PHP 扩展（改写 php.ini 并重启 PHP） @return array<string,mixed> */
+    public function togglePhpExtension(string $name, bool $enable): array
+    {
+        $data = $this->request('/host/v1/php/extensions', [
+            'name' => $name,
+            'enable' => $enable,
+        ], true, 300);
+
+        return is_array($data) ? $data : [];
+    }
+
+    /** PHP 会话目录统计 @return array<string,mixed> */
+    public function phpSession(): array
+    {
+        $data = $this->request('/host/v1/php/session');
+
+        return is_array($data) ? $data : [];
+    }
+
+    /** 清理过期 PHP 会话文件 @return array<string,mixed> */
+    public function clearPhpSession(int $maxAge = 0): array
+    {
+        $data = $this->request('/host/v1/php/session/clear', ['max_age' => $maxAge], true, 180);
+
+        return is_array($data) ? $data : [];
+    }
+
+    /** phpinfo 文本 */
+    public function phpInfo(): string
+    {
+        $data = $this->request('/host/v1/php/info');
+
+        return (string) (is_array($data) ? ($data['text'] ?? '') : $data);
+    }
+
+    /** 当前禁用函数列表 */
+    public function phpDisableFunctions(): string
+    {
+        $data = $this->request('/host/v1/php/disable-functions');
+
+        return (string) (is_array($data) ? ($data['list'] ?? '') : '');
+    }
+
+    /** 保存禁用函数 @return array<string,mixed> */
+    public function savePhpDisableFunctions(string $list, bool $reload = false): array
+    {
+        $data = $this->request('/host/v1/php/disable-functions', [
+            'list' => $list,
+            'reload' => $reload,
+        ], true, 180);
+
+        return is_array($data) ? $data : [];
+    }
+
     public function sitesPath(): ?string
     {
         $path = $this->request('/host/v1/sites-path');

@@ -184,8 +184,39 @@
         .set-load .cell .v { margin-top: 6px; font-size: 18px; font-weight: 600; color: var(--svc-text); word-break: break-all; }
         .set-load .cell .v small { font-size: 12px; font-weight: 400; color: var(--svc-sub); margin-left: 4px; }
         .set-empty { padding: 28px 0; text-align: center; color: var(--svc-sub); font-size: 13px; }
+        .set-sub { display: flex; align-items: center; gap: 8px; margin: 18px 0 10px; font-size: 13px; font-weight: 600; color: var(--svc-text); }
+        .set-sub:first-child { margin-top: 0; }
+        .set-sub .tip { font-weight: 400; font-size: 12px; color: var(--svc-sub); }
+        .set-sub .rt { margin-left: auto; display: flex; gap: 8px; }
+        .set-sub .rt .layui-btn { height: 28px; line-height: 28px; padding: 0 10px; font-size: 12px; border-radius: 6px; }
+        .set-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 16px; }
+        .set-field { border: 1px solid var(--svc-line); border-radius: 8px; padding: 9px 12px; background: #fafbfc; min-width: 0; }
+        .set-field .k { font-size: 12px; color: var(--svc-sub); display: flex; align-items: center; gap: 6px; }
+        .set-field .k .unit { color: #a9aeb8; }
+        .set-field .k .fa { color: #b8bec9; cursor: help; }
+        .set-field .v { margin-top: 6px; }
+        .set-field .layui-input { height: 32px; border-radius: 6px; font-family: Consolas, Monaco, monospace; font-size: 12px; }
+        .set-actions { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+        .set-actions .layui-btn { height: 32px; line-height: 32px; border-radius: 6px; padding: 0 14px; font-size: 12px; }
+        .ext-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+        .ext-item { display: flex; align-items: center; gap: 8px; border: 1px solid var(--svc-line); border-radius: 8px; padding: 8px 10px; background: #fff; font-size: 12px; }
+        .ext-item .nm { font-family: Consolas, Monaco, monospace; color: var(--svc-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .ext-item .st { margin-left: auto; flex-shrink: 0; }
+        .ext-item .st .on { color: #00b42a; }
+        .ext-item .st .off { color: #c9cdd4; }
+        .ext-item .st .builtin { color: #86909c; }
+        .ext-item .op { flex-shrink: 0; }
+        .ext-item .op a { color: var(--svc-primary); cursor: pointer; }
+        .ext-item .op a.disabled { color: #c9cdd4; cursor: not-allowed; }
+        .bl-list { max-height: 180px; overflow: auto; border: 1px solid var(--svc-line); border-radius: 8px; background: #fff; }
+        .bl-row { display: flex; align-items: center; gap: 10px; padding: 8px 12px; font-size: 12px; border-bottom: 1px dashed var(--svc-line); }
+        .bl-row:last-child { border-bottom: 0; }
+        .bl-row .nm { font-family: Consolas, Monaco, monospace; color: var(--svc-text); }
+        .bl-row .sz { margin-left: auto; color: var(--svc-sub); }
+        .bl-row .cur { color: #00b42a; font-size: 11px; }
+        .df-box { width: 100%; height: 96px; resize: vertical; border: 1px solid #e5e6eb; border-radius: 8px; padding: 9px 12px; font-family: Consolas, Monaco, monospace; font-size: 12px; line-height: 1.7; background: #fbfcfd; box-sizing: border-box; }
         @media (max-width: 768px) {
-            .set-grid, .set-load { grid-template-columns: 1fr; }
+            .set-grid, .set-load, .set-form, .ext-grid { grid-template-columns: 1fr; }
         }
 
         /* ── 版本更新弹层（layer type 1） ── */
@@ -432,23 +463,27 @@ layui.use(['layer', 'jquery', 'element'], function () {
     var setSvc = null;
     var setDetail = null;
     var setLogLoaded = false;
+    var setParamLoaded = false;
 
     function openSettings(s) {
         setSvc = s;
         setDetail = null;
         setLogLoaded = false;
+        setParamLoaded = false;
 
         var html = ''
             + '<div class="set-wrap">'
             + '<div class="layui-tab layui-tab-brief set-tabs">'
             + '<ul class="layui-tab-title">'
             + '<li class="layui-this" lay-id="info">服务</li>'
+            + '<li lay-id="params">参数</li>'
             + '<li lay-id="config">配置文件</li>'
             + '<li lay-id="log">日志</li>'
             + '<li lay-id="load">负载</li>'
             + '</ul>'
             + '<div class="layui-tab-content">'
             + '<div class="layui-tab-item layui-show"><div class="set-pane" id="setInfo"><div class="set-empty">加载中…</div></div></div>'
+            + '<div class="layui-tab-item"><div class="set-pane" id="paramBox"><div class="set-empty">切换到本页后自动加载…</div></div></div>'
             + '<div class="layui-tab-item"><div class="set-pane">'
             + '  <div class="set-bar"><span class="set-file" id="cfgFile">—</span><span style="flex:1"></span>'
             + '    <button type="button" class="layui-btn layui-btn-primary" id="cfgReload"><i class="fa fa-refresh"></i> 重新读取</button>'
@@ -463,6 +498,7 @@ layui.use(['layer', 'jquery', 'element'], function () {
             + '    <select id="logType" class="layui-input" style="width:190px;"></select>'
             + '    <input id="logLines" class="layui-input" style="width:90px;" value="200" title="显示行数">'
             + '    <button type="button" class="layui-btn layui-btn-primary" id="logRefresh"><i class="fa fa-refresh"></i> 刷新</button>'
+            + '    <button type="button" class="layui-btn layui-btn-primary" id="logClear" data-permission="cmspro.vhost.service.operate"><i class="fa fa-eraser"></i> 清空</button>'
             + '    <span class="set-file" id="logFile"></span>'
             + '  </div>'
             + '  <pre class="set-log" id="logBox">切换到本页后自动加载…</pre>'
@@ -484,6 +520,7 @@ layui.use(['layer', 'jquery', 'element'], function () {
             success: function (layero) {
                 layero.find('.set-tabs .layui-tab-title li').on('click', function () {
                     var id = $(this).attr('lay-id');
+                    if (id === 'params' && !setParamLoaded) { setParamLoaded = true; loadParams(); }
                     if (id === 'config') { loadConfig(); }
                     if (id === 'log' && !setLogLoaded) { setLogLoaded = true; loadLog(); }
                     if (id === 'load') { loadLoad(); }
@@ -492,6 +529,7 @@ layui.use(['layer', 'jquery', 'element'], function () {
                 layero.find('#cfgSave').on('click', function () { saveConfig(false); });
                 layero.find('#cfgSaveReload').on('click', function () { saveConfig(true); });
                 layero.find('#logRefresh').on('click', loadLog);
+                layero.find('#logClear').on('click', clearLog);
                 layero.find('#loadRefresh').on('click', loadLoad);
                 loadDetail();
                 loadConfig();
@@ -661,8 +699,410 @@ layui.use(['layer', 'jquery', 'element'], function () {
         });
     }
 
-    function loadStatus(showMsg) {
-        $.get(API, function (res) {
+    // ══ 参数与进阶运维 ══
+    function fmtBytes(n) {
+        n = Number(n) || 0;
+        if (n >= 1073741824) { return (n / 1073741824).toFixed(2) + ' GB'; }
+        if (n >= 1048576) { return (n / 1048576).toFixed(2) + ' MB'; }
+        if (n >= 1024) { return (n / 1024).toFixed(1) + ' KB'; }
+        return n + ' B';
+    }
+
+    function clearLog() {
+        if (!setSvc) { return; }
+        var type = $('#logType').val() || '';
+        layer.confirm('确定清空「' + esc(setSvc.label) + '」的当前日志？清空后不可恢复。', { icon: 3, title: '清空日志', btn: ['清空', '取消'] }, function (i) {
+            layer.close(i);
+            $.post(API + '/' + setSvc.key + '/log/clear', { type: type }, function (res) {
+                if (res && res.code === 0) {
+                    layer.msg((res.message) || '日志已清空', { icon: 1, time: 2200 });
+                    loadLog();
+                } else {
+                    layer.msg((res && res.message) || '清空失败', { icon: 2, time: 3500 });
+                }
+            }).fail(function (xhr) {
+                layer.msg((xhr.responseJSON && xhr.responseJSON.message) || '清空失败', { icon: 2, time: 3500 });
+            });
+        });
+    }
+
+    function loadParams() {
+        if (!setSvc) { return; }
+        var box = $('#paramBox');
+        box.html('<div class="set-empty">加载中…</div>');
+        $.get(API + '/' + setSvc.key + '/params', function (res) {
+            if (!res || res.code !== 0) {
+                box.html('<div class="set-empty" style="color:#f53f3f;">' + esc((res && res.message) || '读取参数失败') + '</div>');
+                return;
+            }
+            renderParams(res.data || {});
+        }).fail(function (xhr) {
+            box.html('<div class="set-empty" style="color:#f53f3f;">' + esc((xhr.responseJSON && xhr.responseJSON.message) || '读取参数失败') + '</div>');
+        });
+    }
+
+    function paramField(p) {
+        var val = p.value === undefined || p.value === null ? '' : String(p.value);
+        var ctrl = '';
+        if (p.type === 'select') {
+            var opts = '<option value="">（未设置）</option>';
+            (p.options || []).forEach(function (o) {
+                opts += '<option value="' + esc(o.value) + '"' + (String(o.value) === val ? ' selected' : '') + '>' + esc(o.label) + '</option>';
+            });
+            ctrl = '<select class="layui-input set-param" data-key="' + esc(p.key) + '">' + opts + '</select>';
+        } else {
+            ctrl = '<input class="layui-input set-param" data-key="' + esc(p.key) + '" value="' + esc(val) + '"'
+                + (p.type === 'number' ? ' type="number"' : '') + '>';
+        }
+        var unit = p.unit ? ' <span class="unit">（' + esc(p.unit) + '）</span>' : '';
+        var tip = p.tip ? ' <i class="fa fa-question-circle" title="' + esc(p.tip) + '"></i>' : '';
+        return '<div class="set-field"><div class="k">' + esc(p.label) + unit + tip + '</div><div class="v">' + ctrl + '</div></div>';
+    }
+
+    function renderParams(d) {
+        var items = d.items || [];
+        var html = '';
+        if (setSvc.key === 'mysql' || setSvc.key === 'redis') {
+            var port = setDetail && setDetail.port ? String(setDetail.port) : '';
+            html += '<div class="set-sub">监听端口<span class="tip">修改后面板会同步自身配置并重启服务</span></div>'
+                + '<div class="set-bar"><input class="layui-input" id="portInput" style="width:140px;" value="' + esc(port) + '">'
+                + '<button type="button" class="layui-btn" id="portSave" data-permission="cmspro.vhost.service.operate"><i class="fa fa-exchange"></i> 保存端口</button>'
+                + '<span class="set-file">' + esc(d.file || '') + '</span></div>';
+        }
+        var groups = [];
+        var map = {};
+        items.forEach(function (p) {
+            var g = p.group || '参数';
+            if (!map[g]) { map[g] = []; groups.push(g); }
+            map[g].push(p);
+        });
+        groups.forEach(function (g) {
+            html += '<div class="set-sub">' + esc(g) + '</div><div class="set-form">';
+            map[g].forEach(function (p) { html += paramField(p); });
+            html += '</div>';
+        });
+        if (groups.length) {
+            html += '<div class="set-actions">'
+                + '<button type="button" class="layui-btn layui-btn-primary" id="paramSave" data-permission="cmspro.vhost.service.operate"><i class="fa fa-save"></i> 仅保存</button>'
+                + '<button type="button" class="layui-btn" id="paramSaveReload" data-permission="cmspro.vhost.service.operate"><i class="fa fa-check"></i> 保存并重载</button>'
+                + '<span class="set-file" style="align-self:center;">保存前面板会备份原配置并做语法校验，失败自动回滚</span>'
+                + '</div>';
+        }
+
+        if (setSvc.key === 'mysql') {
+            html += '<div class="set-sub">二进制日志<span class="tip" id="blState"></span><span class="rt">'
+                + '<button type="button" class="layui-btn layui-btn-primary" id="blRefresh"><i class="fa fa-refresh"></i> 刷新</button>'
+                + '<button type="button" class="layui-btn layui-btn-primary" id="blPurge" data-permission="cmspro.vhost.service.operate"><i class="fa fa-trash"></i> 清理旧日志</button>'
+                + '<button type="button" class="layui-btn" id="blToggle" data-permission="cmspro.vhost.service.operate">开启</button>'
+                + '</span></div><div id="blBox"><div class="set-empty">加载中…</div></div>';
+        }
+
+        if (setSvc.key === 'php') {
+            html += '<div class="set-sub">PHP 扩展<span class="tip">启停会重启 PHP</span><span class="rt">'
+                + '<button type="button" class="layui-btn layui-btn-primary" id="extRefresh"><i class="fa fa-refresh"></i> 刷新</button>'
+                + '</span></div><div class="ext-grid" id="extBox"><div class="set-empty">加载中…</div></div>'
+                + '<div class="set-sub">禁用函数<span class="tip">逗号或换行分隔；保存后重启 PHP</span></div>'
+                + '<textarea class="df-box" id="dfList" placeholder="例如：exec,passthru,shell_exec,system"></textarea>'
+                + '<div class="set-actions"><button type="button" class="layui-btn" id="dfSave" data-permission="cmspro.vhost.service.operate"><i class="fa fa-save"></i> 保存并重启 PHP</button></div>'
+                + '<div class="set-sub">会话<span class="tip" id="sessTip"></span><span class="rt">'
+                + '<button type="button" class="layui-btn layui-btn-primary" id="sessClear" data-permission="cmspro.vhost.service.operate"><i class="fa fa-eraser"></i> 清理过期会话</button>'
+                + '</span></div><div id="sessBox"><div class="set-empty">加载中…</div></div>'
+                + '<div class="set-sub">phpinfo<span class="rt"><button type="button" class="layui-btn layui-btn-primary" id="phpInfoBtn"><i class="fa fa-info-circle"></i> 查看 phpinfo</button></span></div>';
+        }
+
+        $('#paramBox').html(html);
+
+        $('#paramSave').on('click', function () { saveParams(false); });
+        $('#paramSaveReload').on('click', function () { saveParams(true); });
+        $('#portSave').on('click', function () { savePort(); });
+        $('#blRefresh').on('click', loadBinlogs);
+        $('#blPurge').on('click', purgeBinlogs);
+        $('#blToggle').on('click', function () {
+            var enable = $('#blToggle').data('enable') ? false : true;
+            toggleBinlog(enable);
+        });
+        $('#extRefresh').on('click', loadExtensions);
+        $('#dfSave').on('click', saveDisableFunctions);
+        $('#sessClear').on('click', clearSession);
+        $('#phpInfoBtn').on('click', showPhpInfo);
+
+        if (setSvc.key === 'mysql') { loadBinlogs(); }
+        if (setSvc.key === 'php') { loadExtensions(); loadDisableFunctions(); loadSession(); }
+        setTimeout(hidePermButtons, 50);
+    }
+
+    function collectParams() {
+        var values = {};
+        $('#paramBox .set-param').each(function () {
+            values[$(this).data('key')] = String($(this).val());
+        });
+        return values;
+    }
+
+    function saveParams(reload) {
+        if (!setSvc) { return; }
+        var tip = reload
+            ? '保存后会立即重载「' + esc(setSvc.label) + '」，相关站点可能短暂中断，确定继续？'
+            : '确定保存「' + esc(setSvc.label) + '」的参数？';
+        layer.confirm(tip, { icon: 3, title: '保存参数', btn: ['确定', '取消'] }, function (i) {
+            layer.close(i);
+            var load = layer.msg(reload ? '正在保存并重载…' : '正在保存…', { icon: 16, time: 0, shade: 0.1 });
+            $.post(API + '/' + setSvc.key + '/params', { values: collectParams(), reload: reload ? 1 : 0 }, function (res) {
+                layer.close(load);
+                if (res && res.code === 0) {
+                    layer.msg((res.message) || '参数已保存', { icon: 1, time: 2500 });
+                    loadParams();
+                    loadDetail();
+                } else {
+                    layer.msg((res && res.message) || '保存失败', { icon: 2, time: 6000 });
+                }
+            }).fail(function (xhr) {
+                layer.close(load);
+                layer.msg((xhr.responseJSON && xhr.responseJSON.message) || '保存失败', { icon: 2, time: 6000 });
+            });
+        });
+    }
+
+    function savePort() {
+        if (!setSvc) { return; }
+        var port = parseInt($('#portInput').val(), 10);
+        if (!port || port < 1 || port > 65535) { layer.msg('端口必须在 1~65535 之间', { icon: 2 }); return; }
+        layer.confirm('修改「' + esc(setSvc.label) + '」端口会重启服务，站点 .env 中的端口需要自行同步，确定继续？', { icon: 3, title: '修改端口', btn: ['确定', '取消'] }, function (i) {
+            layer.close(i);
+            var load = layer.msg('正在修改并重启…', { icon: 16, time: 0, shade: 0.1 });
+            $.post(API + '/' + setSvc.key + '/port', { port: port }, function (res) {
+                layer.close(load);
+                if (res && res.code === 0) {
+                    layer.msg((res.message) || '端口已修改', { icon: 1, time: 5000 });
+                    loadDetail();
+                } else {
+                    layer.msg((res && res.message) || '修改失败', { icon: 2, time: 6000 });
+                }
+            }).fail(function (xhr) {
+                layer.close(load);
+                layer.msg((xhr.responseJSON && xhr.responseJSON.message) || '修改失败', { icon: 2, time: 6000 });
+            });
+        });
+    }
+
+    function loadBinlogs() {
+        $.get(API + '/' + setSvc.key + '/binlogs', function (res) {
+            if (!res || res.code !== 0) {
+                $('#blBox').html('<div class="set-empty" style="color:#f53f3f;">' + esc((res && res.message) || '读取失败') + '</div>');
+                return;
+            }
+            var d = res.data || {};
+            var on = !!d.enabled;
+            $('#blState').text(on ? ('已开启 · ' + fmtBytes(d.total || 0)) : '已关闭');
+            $('#blToggle').text(on ? '关闭' : '开启').data('enable', on ? 1 : 0);
+            var items = d.items || [];
+            if (!on) {
+                $('#blBox').html('<div class="set-empty">二进制日志未开启；开启后会记录所有数据变更，便于按时间点恢复。</div>');
+                return;
+            }
+            if (!items.length) {
+                $('#blBox').html('<div class="set-empty">暂无二进制日志文件</div>');
+                return;
+            }
+            var html = '<div class="bl-list">';
+            items.forEach(function (it) {
+                html += '<div class="bl-row"><span class="nm">' + esc(it.name) + '</span>'
+                    + (it.current ? '<span class="cur">当前</span>' : '')
+                    + '<span class="sz">' + fmtBytes(it.size) + '</span></div>';
+            });
+            html += '</div>';
+            if (d.expire_seconds) {
+                html += '<div class="set-note">自动清理周期：' + esc(d.expire_seconds) + ' 秒；目录：' + esc(d.data_dir || '—') + '</div>';
+            } else {
+                html += '<div class="set-note">日志目录：' + esc(d.data_dir || '—') + '</div>';
+            }
+            $('#blBox').html(html);
+        }).fail(function (xhr) {
+            $('#blBox').html('<div class="set-empty" style="color:#f53f3f;">' + esc((xhr.responseJSON && xhr.responseJSON.message) || '读取失败') + '</div>');
+        });
+    }
+
+    function purgeBinlogs() {
+        layer.confirm('清理当前时间之前的二进制日志？清理后无法按这些日志做时间点恢复。', { icon: 3, title: '清理二进制日志', btn: ['清理', '取消'] }, function (i) {
+            layer.close(i);
+            var load = layer.msg('正在清理…', { icon: 16, time: 0, shade: 0.1 });
+            $.post(API + '/' + setSvc.key + '/binlogs/purge', {}, function (res) {
+                layer.close(load);
+                if (res && res.code === 0) {
+                    layer.msg((res.message) || '已清理', { icon: 1, time: 2500 });
+                    loadBinlogs();
+                } else {
+                    layer.msg((res && res.message) || '清理失败', { icon: 2, time: 5000 });
+                }
+            }).fail(function (xhr) {
+                layer.close(load);
+                layer.msg((xhr.responseJSON && xhr.responseJSON.message) || '清理失败', { icon: 2, time: 5000 });
+            });
+        });
+    }
+
+    function toggleBinlog(enable) {
+        layer.confirm((enable ? '开启' : '关闭') + '二进制日志会重启 MySQL，站点数据库会短暂中断，确定继续？', { icon: 3, title: '二进制日志', btn: ['确定', '取消'] }, function (i) {
+            layer.close(i);
+            var load = layer.msg('正在重启 MySQL…', { icon: 16, time: 0, shade: 0.1 });
+            $.post(API + '/' + setSvc.key + '/binlogs/toggle', { enable: enable ? 1 : 0 }, function (res) {
+                layer.close(load);
+                if (res && res.code === 0) {
+                    layer.msg((res.message) || '已切换', { icon: 1, time: 3000 });
+                    loadBinlogs();
+                    loadDetail();
+                } else {
+                    layer.msg((res && res.message) || '切换失败', { icon: 2, time: 6000 });
+                }
+            }).fail(function (xhr) {
+                layer.close(load);
+                layer.msg((xhr.responseJSON && xhr.responseJSON.message) || '切换失败', { icon: 2, time: 6000 });
+            });
+        });
+    }
+
+    function loadExtensions() {
+        $.get(API + '/' + setSvc.key + '/extensions', function (res) {
+            if (!res || res.code !== 0) {
+                $('#extBox').html('<div class="set-empty" style="color:#f53f3f;">' + esc((res && res.message) || '读取失败') + '</div>');
+                return;
+            }
+            var items = (res.data && res.data.items) || [];
+            if (!items.length) { $('#extBox').html('<div class="set-empty">没有可展示的扩展</div>'); return; }
+            var html = '';
+            items.forEach(function (it) {
+                var state = it.loaded ? '<span class="on">已启用</span>' : (it.toggleable ? '<span class="off">未启用</span>' : '<span class="builtin">不可用</span>');
+                var op = '';
+                if (it.builtin) {
+                    op = '<span class="builtin">内置</span>';
+                } else if (it.loaded) {
+                    op = '<a data-ext="' + esc(it.name) + '" data-enable="0">停用</a>';
+                } else if (it.toggleable) {
+                    op = '<a data-ext="' + esc(it.name) + '" data-enable="1">启用</a>';
+                } else {
+                    op = '<a class="disabled">—</a>';
+                }
+                html += '<div class="ext-item"><span class="nm" title="' + esc(it.name) + '">' + esc(it.name) + '</span>'
+                    + '<span class="st">' + state + '</span><span class="op">' + op + '</span></div>';
+            });
+            $('#extBox').html(html);
+            $('#extBox').off('click', 'a[data-ext]').on('click', 'a[data-ext]', function () {
+                var name = $(this).data('ext');
+                var enable = String($(this).data('enable')) === '1';
+                layer.confirm((enable ? '启用' : '停用') + '扩展「' + esc(name) + '」会重启 PHP，相关站点短暂中断，确定继续？', { icon: 3, title: '扩展管理', btn: ['确定', '取消'] }, function (i) {
+                    layer.close(i);
+                    var load = layer.msg('正在重启 PHP…', { icon: 16, time: 0, shade: 0.1 });
+                    $.post(API + '/' + setSvc.key + '/extensions', { name: name, enable: enable ? 1 : 0 }, function (r2) {
+                        layer.close(load);
+                        if (r2 && r2.code === 0) {
+                            layer.msg((r2.message) || '已切换', { icon: 1, time: 3000 });
+                            loadExtensions();
+                        } else {
+                            layer.msg((r2 && r2.message) || '切换失败', { icon: 2, time: 6000 });
+                        }
+                    }).fail(function (xhr) {
+                        layer.close(load);
+                        layer.msg((xhr.responseJSON && xhr.responseJSON.message) || '切换失败', { icon: 2, time: 6000 });
+                    });
+                });
+            });
+        }).fail(function (xhr) {
+            $('#extBox').html('<div class="set-empty" style="color:#f53f3f;">' + esc((xhr.responseJSON && xhr.responseJSON.message) || '读取失败') + '</div>');
+        });
+    }
+
+    function loadDisableFunctions() {
+        $.get(API + '/' + setSvc.key + '/disable-functions', function (res) {
+            if (res && res.code === 0) {
+                $('#dfList').val((res.data && res.data.list) || '');
+            }
+        });
+    }
+
+    function saveDisableFunctions() {
+        var list = $('#dfList').val() || '';
+        layer.confirm('保存禁用函数会重启 PHP，相关站点短暂中断，确定继续？', { icon: 3, title: '禁用函数', btn: ['保存并重启', '取消'] }, function (i) {
+            layer.close(i);
+            var load = layer.msg('正在保存并重启 PHP…', { icon: 16, time: 0, shade: 0.1 });
+            $.post(API + '/' + setSvc.key + '/disable-functions', { list: list, reload: 1 }, function (res) {
+                layer.close(load);
+                if (res && res.code === 0) {
+                    layer.msg((res.message) || '已保存', { icon: 1, time: 3000 });
+                    loadDisableFunctions();
+                } else {
+                    layer.msg((res && res.message) || '保存失败', { icon: 2, time: 6000 });
+                }
+            }).fail(function (xhr) {
+                layer.close(load);
+                layer.msg((xhr.responseJSON && xhr.responseJSON.message) || '保存失败', { icon: 2, time: 6000 });
+            });
+        });
+    }
+
+    function loadSession() {
+        $.get(API + '/' + setSvc.key + '/session', function (res) {
+            if (!res || res.code !== 0) {
+                $('#sessBox').html('<div class="set-empty" style="color:#f53f3f;">' + esc((res && res.message) || '读取失败') + '</div>');
+                return;
+            }
+            var d = res.data || {};
+            $('#sessTip').text(d.maxlifetime ? ('有效期 ' + d.maxlifetime + ' 秒') : '');
+            if (!d.exists) {
+                $('#sessBox').html('<div class="set-empty">会话目录不存在或未配置：' + esc(d.dir || '—') + '</div>');
+                return;
+            }
+            $('#sessBox').html('<div class="set-load">'
+                + '<div class="cell"><div class="k">会话文件</div><div class="v">' + esc(d.files || 0) + '</div></div>'
+                + '<div class="cell"><div class="k">占用空间</div><div class="v">' + fmtBytes(d.size || 0) + '</div></div>'
+                + '<div class="cell"><div class="k">目录</div><div class="v" style="font-size:12px;">' + esc(d.dir || '—') + '</div></div>'
+                + '</div>');
+        }).fail(function (xhr) {
+            $('#sessBox').html('<div class="set-empty" style="color:#f53f3f;">' + esc((xhr.responseJSON && xhr.responseJSON.message) || '读取失败') + '</div>');
+        });
+    }
+
+    function clearSession() {
+        layer.confirm('只清理超过会话有效期的文件，仍活跃的登录会话不受影响。确定继续？', { icon: 3, title: '清理会话', btn: ['清理', '取消'] }, function (i) {
+            layer.close(i);
+            var load = layer.msg('正在清理…', { icon: 16, time: 0, shade: 0.1 });
+            $.post(API + '/' + setSvc.key + '/session/clear', { max_age: 0 }, function (res) {
+                layer.close(load);
+                if (res && res.code === 0) {
+                    layer.msg((res.message) || '已清理', { icon: 1, time: 3000 });
+                    loadSession();
+                } else {
+                    layer.msg((res && res.message) || '清理失败', { icon: 2, time: 5000 });
+                }
+            }).fail(function (xhr) {
+                layer.close(load);
+                layer.msg((xhr.responseJSON && xhr.responseJSON.message) || '清理失败', { icon: 2, time: 5000 });
+            });
+        });
+    }
+
+    function showPhpInfo() {
+        var load = layer.msg('正在读取 phpinfo…', { icon: 16, time: 0, shade: 0.1 });
+        $.get(API + '/' + setSvc.key + '/info', function (res) {
+            layer.close(load);
+            if (!res || res.code !== 0) {
+                layer.msg((res && res.message) || '读取失败', { icon: 2, time: 4000 });
+                return;
+            }
+            var text = (res.data && res.data.text) || '（空）';
+            layer.open({
+                type: 1,
+                title: 'phpinfo · ' + esc(setSvc.label),
+                area: ['900px', '78%'],
+                maxmin: true,
+                content: '<div style="padding:12px;"><pre class="set-log" style="height:calc(78vh - 120px);">' + esc(text) + '</pre></div>'
+            });
+        }).fail(function (xhr) {
+            layer.close(load);
+            layer.msg((xhr.responseJSON && xhr.responseJSON.message) || '读取失败', { icon: 2, time: 4000 });
+        });
+    }
+
+    function loadStatus(showMsg) {        $.get(API, function (res) {
             var data = (res && res.code === 0 && res.data) ? res.data : null;
             if (!data) {
                 $('#connDot').attr('class', 'dot bad');

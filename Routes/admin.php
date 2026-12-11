@@ -113,6 +113,51 @@ Route::get('/api/services/{service}/log', [ServiceController::class, 'log'])
 Route::get('/api/services/{service}/load', [ServiceController::class, 'load'])
     ->whereIn('service', ['nginx', 'php', 'mysql', 'redis'])
     ->name('services.load');
+
+// 参数与进阶运维（host API v10）
+Route::get('/api/services/{service}/params', [ServiceController::class, 'params'])
+    ->whereIn('service', ['nginx', 'php', 'mysql', 'redis'])
+    ->name('services.params');
+Route::post('/api/services/{service}/params', [ServiceController::class, 'saveParams'])
+    ->whereIn('service', ['nginx', 'php', 'mysql', 'redis'])
+    ->name('services.params.save');
+Route::post('/api/services/{service}/port', [ServiceController::class, 'port'])
+    ->whereIn('service', ['nginx', 'php', 'mysql', 'redis'])
+    ->name('services.port');
+Route::post('/api/services/{service}/log/clear', [ServiceController::class, 'clearLog'])
+    ->whereIn('service', ['nginx', 'php', 'mysql', 'redis'])
+    ->name('services.log.clear');
+Route::get('/api/services/{service}/binlogs', [ServiceController::class, 'binlogs'])
+    ->whereIn('service', ['nginx', 'php', 'mysql', 'redis'])
+    ->name('services.binlogs');
+Route::post('/api/services/{service}/binlogs/purge', [ServiceController::class, 'purgeBinlogs'])
+    ->whereIn('service', ['nginx', 'php', 'mysql', 'redis'])
+    ->name('services.binlogs.purge');
+Route::post('/api/services/{service}/binlogs/toggle', [ServiceController::class, 'toggleBinlog'])
+    ->whereIn('service', ['nginx', 'php', 'mysql', 'redis'])
+    ->name('services.binlogs.toggle');
+Route::get('/api/services/{service}/extensions', [ServiceController::class, 'extensions'])
+    ->whereIn('service', ['nginx', 'php', 'mysql', 'redis'])
+    ->name('services.extensions');
+Route::post('/api/services/{service}/extensions', [ServiceController::class, 'toggleExtension'])
+    ->whereIn('service', ['nginx', 'php', 'mysql', 'redis'])
+    ->name('services.extensions.toggle');
+Route::get('/api/services/{service}/session', [ServiceController::class, 'session'])
+    ->whereIn('service', ['nginx', 'php', 'mysql', 'redis'])
+    ->name('services.session');
+Route::post('/api/services/{service}/session/clear', [ServiceController::class, 'clearSession'])
+    ->whereIn('service', ['nginx', 'php', 'mysql', 'redis'])
+    ->name('services.session.clear');
+Route::get('/api/services/{service}/info', [ServiceController::class, 'phpInfo'])
+    ->whereIn('service', ['nginx', 'php', 'mysql', 'redis'])
+    ->name('services.info');
+Route::get('/api/services/{service}/disable-functions', [ServiceController::class, 'disableFunctions'])
+    ->whereIn('service', ['nginx', 'php', 'mysql', 'redis'])
+    ->name('services.disable-functions');
+Route::post('/api/services/{service}/disable-functions', [ServiceController::class, 'saveDisableFunctions'])
+    ->whereIn('service', ['nginx', 'php', 'mysql', 'redis'])
+    ->name('services.disable-functions.save');
+
 Route::post('/api/services/{service}/{action}', [ServiceController::class, 'action'])
     ->whereIn('service', ['nginx', 'php', 'mysql', 'redis'])
     ->whereIn('action', ['start', 'stop', 'restart', 'reload'])

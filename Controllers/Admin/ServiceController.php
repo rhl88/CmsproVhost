@@ -385,4 +385,353 @@ class ServiceController extends BaseController
             return response()->json(ApiResponse::error(50001, '读取负载失败：' . $e->getMessage()));
         }
     }
+
+    // ══ 参数与进阶运维（host API v10）══════════════════════════════════
+
+    /** 服务参数表（含当前值） */
+    public function params(string $service): JsonResponse
+    {
+        if (! $this->hasPermission('service.view')) {
+            return $this->forbidden('查看服务');
+        }
+        $service = strtolower(trim($service));
+        if (! isset(self::SERVICES[$service])) {
+            return response()->json(ApiResponse::error(40001, '不支持的服务：' . $service));
+        }
+
+        try {
+            return response()->json(ApiResponse::success(
+                VhostConnectionService::client()->serviceParams($service)
+            ));
+        } catch (Throwable $e) {
+            return response()->json(ApiResponse::error(50001, '读取参数失败：' . $e->getMessage()));
+        }
+    }
+
+    /** 保存服务参数 */
+    public function saveParams(Request $request, string $service): JsonResponse
+    {
+        if (! $this->hasPermission('service.operate')) {
+            return $this->forbidden('管理服务');
+        }
+        $service = strtolower(trim($service));
+        if (! isset(self::SERVICES[$service])) {
+            return response()->json(ApiResponse::error(40001, '不支持的服务：' . $service));
+        }
+
+        $validated = $request->validate([
+            'values' => 'required|array',
+            'values.*' => 'nullable|string|max:300',
+            'reload' => 'nullable|boolean',
+        ], [
+            'values.required' => '没有提交任何参数',
+        ]);
+
+        try {
+            $data = VhostConnectionService::client()->saveServiceParams(
+                $service,
+                array_map(static fn ($v) => (string) $v, (array) $validated['values']),
+                (bool) ($validated['reload'] ?? false)
+            );
+            $changed = is_array($data['changed'] ?? null) ? $data['changed'] : [];
+            $msg = $changed === [] ? '参数没有变化' : ('已更新 ' . count($changed) . ' 项参数');
+            if (! empty($data['reloaded'])) {
+                $msg .= '，服务已重载';
+            }
+
+            return response()->json(ApiResponse::success($data, $msg));
+        } catch (VhostApiException $e) {
+            return response()->json(ApiResponse::error(50001, '保存参数失败：' . $e->getMessage()));
+        } catch (Throwable $e) {
+            return response()->json(ApiResponse::error(50001, '保存参数失败：' . $e->getMessage()));
+        }
+    }
+
+    /** 修改 MySQL / Redis 端口 */
+    public function port(Request $request, string $service): JsonResponse
+    {
+        if (! $this->hasPermission('service.operate')) {
+            return $this->forbidden('管理服务');
+        }
+        $service = strtolower(trim($service));
+        if (! in_array($service, ['mysql', 'redis'], true)) {
+            return response()->json(ApiResponse::error(40001, '只支持修改 MySQL / Redis 的端口'));
+        }
+
+        $validated = $request->validate([
+            'port' => 'required|integer|min:1|max:65535',
+        ], [
+            'port.required' => '请填写端口',
+            'port.min' => '端口必须在 1~65535 之间',
+            'port.max' => '端口必须在 1~65535 之间',
+        ]);
+
+        try {
+            $data = VhostConnectionService::client()->changeServicePort($service, (int) $validated['port']);
+            $msg = '端口已改为 ' . (int) $validated['port'] . '，服务已重启';
+            if (! empty($data['warning'])) {
+                $msg .= '；' . $data['warning'];
+            }
+
+            return response()->json(ApiResponse::success($data, $msg));
+        } catch (Throwable $e) {
+            return response()->json(ApiResponse::error(50001, '修改端口失败：' . $e->getMessage()));
+        }
+    }
+
+    /** 清空服务日志 */
+    public function clearLog(Request $request, string $service): JsonResponse
+    {
+        if (! $this->hasPermission('service.operate')) {
+            return $this->forbidden('管理服务');
+        }
+        $service = strtolower(trim($service));
+        if (! isset(self::SERVICES[$service])) {
+            return response()->json(ApiResponse::error(40001, '不支持的服务：' . $service));
+        }
+
+        try {
+            $data = VhostConnectionService::client()->clearServiceLog(
+                $service,
+                trim((string) $request->input('type', ''))
+            );
+            $size = (int) ($data['freed'] ?? 0);
+
+            return response()->json(ApiResponse::success($data, '日志已清空，释放 ' . $this->humanSize($size)));
+        } catch (Throwable $e) {
+            return response()->json(ApiResponse::error(50001, '清空日志失败：' . $e->getMessage()));
+        }
+    }
+
+    /** MySQL 二进制日志 */
+    public function binlogs(string $service): JsonResponse
+    {
+        if (! $this->hasPermission('service.view')) {
+            return $this->forbidden('查看服务');
+        }
+        if (strtolower(trim($service)) !== 'mysql') {
+            return response()->json(ApiResponse::error(40001, '仅 MySQL 支持二进制日志'));
+        }
+
+        try {
+            return response()->json(ApiResponse::success(
+                VhostConnectionService::client()->mysqlBinlogs()
+            ));
+        } catch (Throwable $e) {
+            return response()->json(ApiResponse::error(50001, '读取二进制日志失败：' . $e->getMessage()));
+        }
+    }
+
+    /** 清理二进制日志 */
+    public function purgeBinlogs(string $service): JsonResponse
+    {
+        if (! $this->hasPermission('service.operate')) {
+            return $this->forbidden('管理服务');
+        }
+        if (strtolower(trim($service)) !== 'mysql') {
+            return response()->json(ApiResponse::error(40001, '仅 MySQL 支持二进制日志'));
+        }
+
+        try {
+            $data = VhostConnectionService::client()->purgeMysqlBinlogs();
+
+            return response()->json(ApiResponse::success($data, '已清理当前时间之前的二进制日志'));
+        } catch (Throwable $e) {
+            return response()->json(ApiResponse::error(50001, '清理二进制日志失败：' . $e->getMessage()));
+        }
+    }
+
+    /** 开关二进制日志 */
+    public function toggleBinlog(Request $request, string $service): JsonResponse
+    {
+        if (! $this->hasPermission('service.operate')) {
+            return $this->forbidden('管理服务');
+        }
+        if (strtolower(trim($service)) !== 'mysql') {
+            return response()->json(ApiResponse::error(40001, '仅 MySQL 支持二进制日志'));
+        }
+        $enable = (bool) $request->input('enable', false);
+
+        try {
+            $data = VhostConnectionService::client()->toggleMysqlBinlog($enable);
+
+            return response()->json(ApiResponse::success(
+                $data,
+                $enable ? '二进制日志已开启，MySQL 已重启' : '二进制日志已关闭，MySQL 已重启'
+            ));
+        } catch (Throwable $e) {
+            return response()->json(ApiResponse::error(50001, '切换二进制日志失败：' . $e->getMessage()));
+        }
+    }
+
+    /** PHP 扩展列表 */
+    public function extensions(string $service): JsonResponse
+    {
+        if (! $this->hasPermission('service.view')) {
+            return $this->forbidden('查看服务');
+        }
+        if (strtolower(trim($service)) !== 'php') {
+            return response()->json(ApiResponse::error(40001, '仅 PHP 支持扩展管理'));
+        }
+
+        try {
+            return response()->json(ApiResponse::success(
+                VhostConnectionService::client()->phpExtensions()
+            ));
+        } catch (Throwable $e) {
+            return response()->json(ApiResponse::error(50001, '读取扩展列表失败：' . $e->getMessage()));
+        }
+    }
+
+    /** 启用/停用扩展 */
+    public function toggleExtension(Request $request, string $service): JsonResponse
+    {
+        if (! $this->hasPermission('service.operate')) {
+            return $this->forbidden('管理服务');
+        }
+        if (strtolower(trim($service)) !== 'php') {
+            return response()->json(ApiResponse::error(40001, '仅 PHP 支持扩展管理'));
+        }
+        $validated = $request->validate([
+            'name' => 'required|string|max:64',
+            'enable' => 'required|boolean',
+        ], [
+            'name.required' => '缺少扩展名',
+        ]);
+
+        try {
+            $data = VhostConnectionService::client()->togglePhpExtension(
+                (string) $validated['name'],
+                (bool) $validated['enable']
+            );
+
+            return response()->json(ApiResponse::success(
+                $data,
+                ($validated['enable'] ? '已启用扩展 ' : '已停用扩展 ') . $validated['name'] . '，PHP 已重启'
+            ));
+        } catch (Throwable $e) {
+            return response()->json(ApiResponse::error(50001, '切换扩展失败：' . $e->getMessage()));
+        }
+    }
+
+    /** PHP 会话统计 */
+    public function session(string $service): JsonResponse
+    {
+        if (! $this->hasPermission('service.view')) {
+            return $this->forbidden('查看服务');
+        }
+        if (strtolower(trim($service)) !== 'php') {
+            return response()->json(ApiResponse::error(40001, '仅 PHP 支持会话管理'));
+        }
+
+        try {
+            return response()->json(ApiResponse::success(
+                VhostConnectionService::client()->phpSession()
+            ));
+        } catch (Throwable $e) {
+            return response()->json(ApiResponse::error(50001, '读取会话信息失败：' . $e->getMessage()));
+        }
+    }
+
+    /** 清理过期会话 */
+    public function clearSession(Request $request, string $service): JsonResponse
+    {
+        if (! $this->hasPermission('service.operate')) {
+            return $this->forbidden('管理服务');
+        }
+        if (strtolower(trim($service)) !== 'php') {
+            return response()->json(ApiResponse::error(40001, '仅 PHP 支持会话管理'));
+        }
+        $maxAge = max(0, (int) $request->input('max_age', 0));
+
+        try {
+            $data = VhostConnectionService::client()->clearPhpSession($maxAge);
+
+            return response()->json(ApiResponse::success(
+                $data,
+                '已清理 ' . (int) ($data['removed'] ?? 0) . ' 个会话文件，释放 ' . $this->humanSize((int) ($data['freed'] ?? 0))
+            ));
+        } catch (Throwable $e) {
+            return response()->json(ApiResponse::error(50001, '清理会话失败：' . $e->getMessage()));
+        }
+    }
+
+    /** phpinfo */
+    public function phpInfo(string $service): JsonResponse
+    {
+        if (! $this->hasPermission('service.view')) {
+            return $this->forbidden('查看服务');
+        }
+        if (strtolower(trim($service)) !== 'php') {
+            return response()->json(ApiResponse::error(40001, '仅 PHP 支持 phpinfo'));
+        }
+
+        try {
+            $text = VhostConnectionService::client()->phpInfo();
+
+            return response()->json(ApiResponse::success(['text' => $text]));
+        } catch (Throwable $e) {
+            return response()->json(ApiResponse::error(50001, '读取 phpinfo 失败：' . $e->getMessage()));
+        }
+    }
+
+    /** 禁用函数当前值 */
+    public function disableFunctions(string $service): JsonResponse
+    {
+        if (! $this->hasPermission('service.view')) {
+            return $this->forbidden('查看服务');
+        }
+        if (strtolower(trim($service)) !== 'php') {
+            return response()->json(ApiResponse::error(40001, '仅 PHP 支持禁用函数'));
+        }
+
+        try {
+            return response()->json(ApiResponse::success([
+                'list' => VhostConnectionService::client()->phpDisableFunctions(),
+            ]));
+        } catch (Throwable $e) {
+            return response()->json(ApiResponse::error(50001, '读取禁用函数失败：' . $e->getMessage()));
+        }
+    }
+
+    /** 保存禁用函数 */
+    public function saveDisableFunctions(Request $request, string $service): JsonResponse
+    {
+        if (! $this->hasPermission('service.operate')) {
+            return $this->forbidden('管理服务');
+        }
+        if (strtolower(trim($service)) !== 'php') {
+            return response()->json(ApiResponse::error(40001, '仅 PHP 支持禁用函数'));
+        }
+        $validated = $request->validate([
+            'list' => 'nullable|string|max:5000',
+            'reload' => 'nullable|boolean',
+        ]);
+
+        try {
+            $data = VhostConnectionService::client()->savePhpDisableFunctions(
+                (string) ($validated['list'] ?? ''),
+                (bool) ($validated['reload'] ?? true)
+            );
+
+            return response()->json(ApiResponse::success($data, '禁用函数已保存'));
+        } catch (Throwable $e) {
+            return response()->json(ApiResponse::error(50001, '保存禁用函数失败：' . $e->getMessage()));
+        }
+    }
+
+    private function humanSize(int $bytes): string
+    {
+        if ($bytes >= 1073741824) {
+            return round($bytes / 1073741824, 2) . ' GB';
+        }
+        if ($bytes >= 1048576) {
+            return round($bytes / 1048576, 2) . ' MB';
+        }
+        if ($bytes >= 1024) {
+            return round($bytes / 1024, 1) . ' KB';
+        }
+
+        return $bytes . ' B';
+    }
 }

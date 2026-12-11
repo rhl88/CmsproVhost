@@ -113,7 +113,10 @@ class VhostServiceAdminTest extends VhostTestCase
             ->assertSee('data-config')
             ->assertSee('openSettings')
             ->assertSee('set-tabs')
-            ->assertSee('loadConfig');
+            ->assertSee('loadConfig')
+            ->assertSee('loadParams')
+            ->assertSee('showPhpInfo')
+            ->assertSee('loadBinlogs');
     }
 
     public function test_detail_config_log_and_load_proxy_to_panel(): void
@@ -200,5 +203,164 @@ class VhostServiceAdminTest extends VhostTestCase
         Http::assertSent(fn (Request $request) => str_contains($request->url(), '/host/v1/service/admin')
             && $request['name'] === 'nginx'
             && $request['type'] === 'reload');
+    }
+
+    public function test_service_params_read_and_save(): void
+    {
+        $this->actingAdmin();
+        Http::fake(function (Request $request) {
+            if ($request->method() === 'POST') {
+                return Http::response(['ok' => true, 'data' => [
+                    'name' => 'nginx', 'file' => '/opt/cmspro/conf/nginx.conf',
+                    'changed' => ['worker_processes'], 'backup' => 'nginx.conf.bak-1', 'reloaded' => true,
+                ]]);
+            }
+
+            return Http::response(['ok' => true, 'data' => [
+                'name' => 'nginx', 'file' => '/opt/cmspro/conf/nginx.conf',
+                'items' => [
+                    ['key' => 'worker_processes', 'label' => '工作进程数', 'group' => '性能', 'type' => 'number', 'value' => '2'],
+                    ['key' => 'gzip', 'label' => 'Gzip 压缩', 'group' => '性能', 'type' => 'select', 'value' => 'on',
+                        'options' => [['label' => '开启', 'value' => 'on'], ['label' => '关闭', 'value' => 'off']]],
+                ],
+            ]]);
+        });
+
+        $this->getJson(self::BASE . '/api/services/nginx/params')
+            ->assertOk()
+            ->assertJsonPath('data.items.0.key', 'worker_processes')
+            ->assertJsonPath('data.items.1.value', 'on');
+
+        $this->postJson(self::BASE . '/api/services/nginx/params', [
+            'values' => ['worker_processes' => '4', 'gzip' => 'off'],
+            'reload' => 1,
+        ])->assertOk()
+            ->assertJsonPath('data.changed.0', 'worker_processes')
+            ->assertJsonPath('data.reloaded', true);
+
+        Http::assertSent(fn (Request $request) => str_contains($request->url(), '/host/v1/service/params')
+            && $request->method() === 'POST'
+            && $request['values']['worker_processes'] === '4'
+            && $request['reload'] === true);
+    }
+
+    public function test_port_change_is_proxied_with_warning(): void
+    {
+        $this->actingAdmin();
+        Http::fake(fn () => Http::response(['ok' => true, 'data' => [
+            'name' => 'mysql', 'old' => 3306, 'port' => 3307,
+            'warning' => '站点 .env 端口需自行更新',
+        ]]));
+
+        $res = $this->postJson(self::BASE . '/api/services/mysql/port', ['port' => 3307])
+            ->assertOk()
+            ->assertJsonPath('data.port', 3307);
+
+        $this->assertStringContainsString('3307', (string) $res->json('message'));
+
+        $this->postJson(self::BASE . '/api/services/nginx/port', ['port' => 8080])
+            ->assertOk()
+            ->assertJsonPath('code', 40001);
+
+        Http::assertSent(fn (Request $request) => str_contains($request->url(), '/host/v1/service/port')
+            && (int) $request['port'] === 3307);
+    }
+
+    public function test_mysql_binlogs_purge_and_toggle(): void
+    {
+        $this->actingAdmin();
+        Http::fake(fn () => Http::response(['ok' => true, 'data' => [
+            'enabled' => true, 'total' => 2048, 'expire_seconds' => '2592000',
+            'items' => [['name' => 'mysql-bin.000001', 'size' => 1024, 'current' => true]],
+        ]]));
+
+        $this->getJson(self::BASE . '/api/services/mysql/binlogs')
+            ->assertOk()
+            ->assertJsonPath('data.enabled', true)
+            ->assertJsonPath('data.items.0.name', 'mysql-bin.000001');
+
+        $this->postJson(self::BASE . '/api/services/mysql/binlogs/purge', [])->assertOk();
+        $this->postJson(self::BASE . '/api/services/mysql/binlogs/toggle', ['enable' => 0])
+            ->assertOk()
+            ->assertJsonPath('code', 0);
+
+        Http::assertSent(fn (Request $request) => str_contains($request->url(), '/host/v1/mysql/binlogs/toggle')
+            && $request['enable'] === false);
+    }
+
+    public function test_php_extensions_session_info_and_disable_functions(): void
+    {
+        $this->actingAdmin();
+        Http::fake(function (Request $request) {
+            $url = $request->url();
+            if (str_contains($url, '/host/v1/php/extensions')) {
+                return Http::response(['ok' => true, 'data' => [
+                    'items' => [
+                        ['name' => 'redis', 'loaded' => true, 'toggleable' => true, 'builtin' => false],
+                        ['name' => 'core', 'loaded' => true, 'toggleable' => false, 'builtin' => true],
+                    ],
+                ]]);
+            }
+            if (str_contains($url, '/host/v1/php/session')) {
+                return Http::response(['ok' => true, 'data' => [
+                    'dir' => '/opt/cmspro/data/tmp/sessions', 'files' => 3, 'size' => 2048,
+                    'maxlifetime' => '1440', 'exists' => true, 'removed' => 2, 'freed' => 1024,
+                ]]);
+            }
+            if (str_contains($url, '/host/v1/php/info')) {
+                return Http::response(['ok' => true, 'data' => ['text' => "phpinfo()\nPHP Version 8.3"]]);
+            }
+            if (str_contains($url, '/host/v1/php/disable-functions')) {
+                return Http::response(['ok' => true, 'data' => ['list' => 'exec,shell_exec']]);
+            }
+
+            return Http::response(['ok' => true, 'data' => true]);
+        });
+
+        $this->getJson(self::BASE . '/api/services/php/extensions')
+            ->assertOk()
+            ->assertJsonPath('data.items.0.name', 'redis');
+
+        $this->postJson(self::BASE . '/api/services/php/extensions', ['name' => 'redis', 'enable' => 0])
+            ->assertOk();
+
+        $this->getJson(self::BASE . '/api/services/php/session')
+            ->assertOk()
+            ->assertJsonPath('data.files', 3);
+
+        $this->postJson(self::BASE . '/api/services/php/session/clear', ['max_age' => 0])
+            ->assertOk()
+            ->assertJsonPath('data.removed', 2);
+
+        $this->getJson(self::BASE . '/api/services/php/info')
+            ->assertOk()
+            ->assertJsonPath('data.text', "phpinfo()\nPHP Version 8.3");
+
+        $this->getJson(self::BASE . '/api/services/php/disable-functions')
+            ->assertOk()
+            ->assertJsonPath('data.list', 'exec,shell_exec');
+
+        $this->postJson(self::BASE . '/api/services/php/disable-functions', ['list' => 'exec, system', 'reload' => 1])
+            ->assertOk();
+
+        Http::assertSent(fn (Request $request) => str_contains($request->url(), '/host/v1/php/extensions')
+            && $request->method() === 'POST'
+            && $request['name'] === 'redis'
+            && $request['enable'] === false);
+    }
+
+    public function test_clear_log_truncates_via_panel(): void
+    {
+        $this->actingAdmin();
+        Http::fake(fn () => Http::response(['ok' => true, 'data' => [
+            'file' => '/opt/cmspro/logs/nginx-error.log', 'freed' => 4096,
+        ]]));
+
+        $this->postJson(self::BASE . '/api/services/nginx/log/clear', ['type' => 'error'])
+            ->assertOk()
+            ->assertJsonPath('data.freed', 4096);
+
+        Http::assertSent(fn (Request $request) => str_contains($request->url(), '/host/v1/service/log/clear')
+            && $request['type'] === 'error');
     }
 }
