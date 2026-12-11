@@ -110,6 +110,9 @@ class VhostSiteFilesTest extends VhostTestCase
         $this->actingAdmin();
         $this->fakeSite('D:/www/demo.example.com');
         $this->installFilemanager();
+        // 文件管理器 1.3.2 起跨目录默认开启，这里显式关闭以覆盖「跨目录禁用」分支
+        $this->configItem('app_cmspro.filemanager_cross_deploy', '0');
+        SettingService::flushCache();
 
         $this->assertError(40003, '跨目录', '/admin/cmspro/filemanager/settings');
     }
