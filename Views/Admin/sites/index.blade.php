@@ -237,6 +237,7 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
             type: 2,
             title: '站点管理 · ' + (row.name || row.id),
             area: ['92%', '86%'],
+            maxmin: true,
             shade: [0.5, '#000'],
             shadeClose: 0,
             closeBtn: 1,

@@ -210,9 +210,10 @@
                     <div class="hint"><i class="fa fa-info-circle"></i> 把指定域名（通常是二级域名）指向站点下的子目录，并可为该子目录单独设置伪静态。子目录绑定使用独立 server 块，不继承主站的强制 HTTPS。</div>
                     <div class="layui-form">
                         <div class="layui-form-item">
-                            <label class="layui-form-label">绑定域名<i class="layui-icon layui-icon-tips field-tips" data-tips="从站点已有域名中选择，端口跟随所选域名"></i></label>
+                            <label class="layui-form-label">绑定域名<i class="layui-icon layui-icon-tips field-tips" data-tips="可从站点已有域名中选择，也可直接输入新的子域名；选中已有域名时端口自动跟随"></i></label>
                             <div class="layui-input-block inline-form">
-                                <select id="bindDomain" class="w-220" lay-filter="bindDomain"></select>
+                                <input type="text" id="bindDomain" class="layui-input w-220" list="bindDomainList" placeholder="选择或输入子域名" autocomplete="off">
+                                <datalist id="bindDomainList"></datalist>
                                 <input type="number" id="bindPort" class="layui-input w-100" min="1" max="65535" placeholder="端口">
                                 <input type="text" id="bindDir" class="layui-input w-220" list="dirList" placeholder="子目录，如 blog" autocomplete="off">
                                 <datalist id="dirList"></datalist>
@@ -329,7 +330,7 @@
                         <div class="layui-form-item">
                             <label class="layui-form-label">模板<i class="layui-icon layui-icon-tips field-tips" data-tips="选择内置或已另存的模板，应用到编辑框后再保存"></i></label>
                             <div class="layui-input-block inline-form">
-                                <select id="rewriteTpl" class="w-220"></select>
+                                <select id="rewriteTpl" class="w-220" lay-filter="rewriteTpl"></select>
                                 <button type="button" class="layui-btn layui-btn-primary layui-btn-sm" id="btnTplApply">应用模板</button>
                                 <button type="button" class="layui-btn layui-btn-primary layui-btn-sm" id="btnTplDelete" data-permission="cmspro.vhost.site.operate">删除模板</button>
                             </div>
@@ -384,73 +385,87 @@
             {{-- SSL --}}
             <div class="pane" id="paneSsl">
                 <div class="card">
-                    <div class="card-title">当前证书</div>
-                    <div class="ssl-status" id="sslStatus">证书状态：<b>读取中...</b></div>
-                    <div class="ssl-grid" id="sslInfo"></div>
-                    <div class="layui-form">
-                        <div class="layui-form-item">
-                            <label class="layui-form-label">强制HTTPS<i class="layui-icon layui-icon-tips field-tips" data-tips="开启后 HTTP 请求 301 跳转到 HTTPS；需先配置并启用证书"></i></label>
-                            <div class="layui-input-block switch-line">
-                                <input type="checkbox" id="swForceHttps" lay-skin="switch" lay-text="开启|关闭">
-                                <button type="button" class="layui-btn layui-btn-primary layui-btn-xs" id="btnSaveForceHttps" data-permission="cmspro.vhost.site.operate">保存开关</button>
+                    <div class="layui-tab layui-tab-brief" lay-filter="sslTab" style="margin:0;">
+                        <ul class="layui-tab-title">
+                            <li class="layui-this">当前证书</li>
+                            <li>部署证书</li>
+                            <li>证书库</li>
+                        </ul>
+                        <div class="layui-tab-content" style="padding:16px 0 0;">
+                            <div class="layui-tab-item layui-show">
+                                <div class="ssl-status" id="sslStatus">证书状态：<b>读取中...</b></div>
+                                <div class="ssl-grid" id="sslInfo"></div>
+                                <div class="layui-form">
+                                    <div class="layui-form-item">
+                                        <label class="layui-form-label">强制HTTPS<i class="layui-icon layui-icon-tips field-tips" data-tips="开启后 HTTP 请求 301 跳转到 HTTPS；需先配置并启用证书"></i></label>
+                                        <div class="layui-input-block switch-line">
+                                            <input type="checkbox" id="swForceHttps" lay-skin="switch" lay-text="开启|关闭">
+                                            <button type="button" class="layui-btn layui-btn-primary layui-btn-xs" id="btnSaveForceHttps" data-permission="cmspro.vhost.site.operate">保存开关</button>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="pane-foot" style="text-align:left;">
+                                    <button type="button" class="layui-btn layui-btn-primary layui-btn-sm" id="btnDownloadSsl">
+                                        <i class="layui-icon layui-icon-download-circle"></i> 下载证书
+                                    </button>
+                                    <button type="button" class="layui-btn layui-btn-danger layui-btn-sm" id="btnDisableSsl" data-permission="cmspro.vhost.site.operate">
+                                        关闭SSL
+                                    </button>
+                                </div>
                             </div>
-                        </div>
-                    </div>
-                    <div class="hint"><i class="fa fa-info-circle"></i> 粘贴 PEM 格式的证书与私钥，保存后立即部署并重载 Web 服务；两项必须同时填写。也可先「存入证书库」，再从下方证书库一键部署。</div>
-                    <div class="layui-form">
-                        <div class="layui-form-item layui-form-text">
-                            <label class="layui-form-label">证书内容<i class="layui-icon layui-icon-tips field-tips" data-tips="站点证书（PEM/CRT），以 -----BEGIN CERTIFICATE----- 开头"></i></label>
-                            <div class="layui-input-block">
-                                <textarea id="certInput" class="code-area" style="height:180px;" placeholder="-----BEGIN CERTIFICATE-----" spellcheck="false"></textarea>
-                            </div>
-                        </div>
-                        <div class="layui-form-item layui-form-text">
-                            <label class="layui-form-label">私钥内容<i class="layui-icon layui-icon-tips field-tips" data-tips="站点私钥（KEY），以 -----BEGIN PRIVATE KEY----- 开头"></i></label>
-                            <div class="layui-input-block">
-                                <textarea id="keyInput" class="code-area" style="height:180px;" placeholder="-----BEGIN PRIVATE KEY-----" spellcheck="false"></textarea>
-                            </div>
-                        </div>
-                        <div class="layui-form-item">
-                            <label class="layui-form-label">证书名称<i class="layui-icon layui-icon-tips field-tips" data-tips="存入证书库时用于识别，留空则用主域名"></i></label>
-                            <div class="layui-input-block inline-form">
-                                <input type="text" id="certName" class="layui-input w-220" placeholder="留空用主域名" maxlength="100" autocomplete="off">
-                                <button type="button" class="layui-btn layui-btn-primary layui-btn-sm" id="btnCertSave" data-permission="cmspro.vhost.site.operate">存入证书库</button>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="pane-foot">
-                        <button type="button" class="layui-btn layui-btn-primary layui-btn-sm" id="btnDownloadSsl">
-                            <i class="layui-icon layui-icon-download-circle"></i> 下载证书
-                        </button>
-                        <button type="button" class="layui-btn layui-btn-danger layui-btn-sm" id="btnDisableSsl" data-permission="cmspro.vhost.site.operate">
-                            关闭SSL
-                        </button>
-                        <button type="button" class="layui-btn layui-btn-normal layui-btn-sm" id="btnSaveSsl" data-permission="cmspro.vhost.site.operate">
-                            <i class="layui-icon layui-icon-ok"></i> 保存证书
-                        </button>
-                    </div>
-                </div>
 
-                <div class="card">
-                    <div class="card-title">证书库 <span style="font-size:12px;font-weight:400;color:#8a8f99;">（全局，所有站点共用）</span></div>
-                    <div class="hint"><i class="fa fa-info-circle"></i> 证书库只保存手动粘贴的证书，不自动申请续签；删除证书库记录不会移除已部署到站点的副本。</div>
-                    <table class="tbl">
-                        <thead>
-                            <tr>
-                                <th style="width:30%;">域名</th>
-                                <th style="width:16%;">品牌</th>
-                                <th style="width:18%;">到期</th>
-                                <th>操作</th>
-                            </tr>
-                        </thead>
-                        <tbody id="certBody">
-                            <tr><td colspan="4" class="empty">加载中...</td></tr>
-                        </tbody>
-                    </table>
-                    <div class="row-actions">
-                        <button type="button" class="layui-btn layui-btn-primary layui-btn-sm" id="btnCertRefresh">
-                            <i class="layui-icon layui-icon-refresh"></i> 刷新证书库
-                        </button>
+                            <div class="layui-tab-item">
+                                <div class="hint"><i class="fa fa-info-circle"></i> 粘贴 PEM 格式的证书与私钥，保存后立即部署并重载 Web 服务；两项必须同时填写。也可先「存入证书库」，再到「证书库」标签一键部署。</div>
+                                <div class="layui-form">
+                                    <div class="layui-form-item layui-form-text">
+                                        <label class="layui-form-label">证书内容<i class="layui-icon layui-icon-tips field-tips" data-tips="站点证书（PEM/CRT），以 -----BEGIN CERTIFICATE----- 开头"></i></label>
+                                        <div class="layui-input-block">
+                                            <textarea id="certInput" class="code-area" style="height:180px;" placeholder="-----BEGIN CERTIFICATE-----" spellcheck="false"></textarea>
+                                        </div>
+                                    </div>
+                                    <div class="layui-form-item layui-form-text">
+                                        <label class="layui-form-label">私钥内容<i class="layui-icon layui-icon-tips field-tips" data-tips="站点私钥（KEY），以 -----BEGIN PRIVATE KEY----- 开头"></i></label>
+                                        <div class="layui-input-block">
+                                            <textarea id="keyInput" class="code-area" style="height:180px;" placeholder="-----BEGIN PRIVATE KEY-----" spellcheck="false"></textarea>
+                                        </div>
+                                    </div>
+                                    <div class="layui-form-item">
+                                        <label class="layui-form-label">证书名称<i class="layui-icon layui-icon-tips field-tips" data-tips="存入证书库时用于识别，留空则用主域名"></i></label>
+                                        <div class="layui-input-block inline-form">
+                                            <input type="text" id="certName" class="layui-input w-220" placeholder="留空用主域名" maxlength="100" autocomplete="off">
+                                            <button type="button" class="layui-btn layui-btn-primary layui-btn-sm" id="btnCertSave" data-permission="cmspro.vhost.site.operate">存入证书库</button>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="pane-foot">
+                                    <button type="button" class="layui-btn layui-btn-normal layui-btn-sm" id="btnSaveSsl" data-permission="cmspro.vhost.site.operate">
+                                        <i class="layui-icon layui-icon-ok"></i> 保存证书
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div class="layui-tab-item">
+                                <div class="hint"><i class="fa fa-info-circle"></i> 证书库只保存手动粘贴的证书，不自动申请续签；删除证书库记录不会移除已部署到站点的副本。</div>
+                                <table class="tbl">
+                                    <thead>
+                                        <tr>
+                                            <th style="width:30%;">域名</th>
+                                            <th style="width:16%;">品牌</th>
+                                            <th style="width:18%;">到期</th>
+                                            <th>操作</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="certBody">
+                                        <tr><td colspan="4" class="empty">加载中...</td></tr>
+                                    </tbody>
+                                </table>
+                                <div class="row-actions">
+                                    <button type="button" class="layui-btn layui-btn-primary layui-btn-sm" id="btnCertRefresh">
+                                        <i class="layui-icon layui-icon-refresh"></i> 刷新证书库
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -514,11 +529,11 @@
                         <div class="layui-form-item">
                             <label class="layui-form-label">日志类型</label>
                             <div class="layui-input-block inline-form">
-                                <select id="logType" class="w-180">
+                                <select id="logType" class="w-180" lay-filter="logType">
                                     <option value="access">响应日志</option>
                                     <option value="error">错误日志</option>
                                 </select>
-                                <select id="logTail" class="w-120">
+                                <select id="logTail" class="w-120" lay-filter="logTail">
                                     <option value="100">末尾 100 行</option>
                                     <option value="200" selected>末尾 200 行</option>
                                     <option value="500">末尾 500 行</option>
@@ -546,8 +561,8 @@
 <script src="{{ asset('CmsProUi/component/layui/layui.js') }}"></script>
 <script src="{{ asset('CmsProUi/component/pear/pear.js') }}"></script>
 <script>
-layui.use(['form', 'layer', 'jquery'], function () {
-    var form = layui.form, layer = layui.layer, $ = layui.jquery;
+layui.use(['form', 'layer', 'jquery', 'element'], function () {
+    var form = layui.form, layer = layui.layer, $ = layui.jquery, element = layui.element;
 
     var SITE_ID = {{ (int) ($site['id'] ?? 0) }};
     var IS_MAIN = SITE_ID === 0;
@@ -561,6 +576,10 @@ layui.use(['form', 'layer', 'jquery'], function () {
     var certs = [];
     var templates = [];
     var busy = false;
+
+    // 面板内置默认值（Windows / Linux 生成器一致：index 三件套；防盗链后缀与面板内置清单一致）
+    var DEFAULT_DOCS = ['index.php', 'index.html', 'index.htm'];
+    var HOTLINK_DEFAULT_EXTS = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg', 'ico', 'css', 'js', 'woff2'];
 
     function esc(s) {
         return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
@@ -650,10 +669,40 @@ layui.use(['form', 'layer', 'jquery'], function () {
         $(this).addClass('active');
         $('.pane').removeClass('active');
         $('#pane' + pane.charAt(0).toUpperCase() + pane.slice(1)).addClass('active');
-        if (pane === 'logs' && ($('#logArea').text() === '加载中...' || !$('#logArea').data('loaded'))) {
-            loadLogs();
-        }
+        refreshPane(pane);
     });
+
+    // 进入这些分区时重新拉面板最新数据：
+    // 伪静态模板、默认文档、站点配置都来自磁盘/面板状态，页面打开时的缓存可能已经过期。
+    function refreshPane(pane) {
+        if (pane === 'logs') { loadLogs(); return; }
+        var needs = { subdir: 1, rewrite: 1, default: 1, config: 1, ssl: 1 };
+        if (!needs[pane]) { return; }
+
+        $.get(BASE + '/detail', function (res) {
+            if (!res || res.code !== 0 || !res.data) { return; }
+            var d = res.data;
+            settings = d.settings || {};
+
+            if (pane === 'subdir') {
+                renderDomains(d.domainPorts || []);
+                bindings = settings.bindings || [];
+                renderBindings();
+            } else if (pane === 'rewrite') {
+                fillRewrite(d);
+                loadTemplates();
+            } else if (pane === 'default') {
+                fillDefaultDocs(d);
+            } else if (pane === 'config') {
+                fillConfig(d);
+            } else if (pane === 'ssl') {
+                fillSsl(d, true);
+                loadCerts();
+            }
+        }).fail(function () {
+            // 读取失败保留当前内容，不打断正在编辑的表单
+        });
+    }
 
     // ── 详情加载 ──
     function loadDetail() {
@@ -800,19 +849,19 @@ layui.use(['form', 'layer', 'jquery'], function () {
     });
 
     // ── 子目录绑定 ──
+    // 绑定域名是「可选可填」的组合：datalist 提供站点已有域名（含端口提示），
+    // 用户也可以直接输入一个未在域名管理里登记的子域名，交给面板生成独立 server 块。
     function renderBindDomains() {
         var html = domains.map(function (d) {
-            return '<option value="' + esc(d.domain) + '">' + esc(d.domain) + (d.port !== 80 ? (':' + d.port) : '') + '</option>';
+            var label = d.domain + (d.port !== 80 ? (':' + d.port) : '');
+            return '<option value="' + esc(d.domain) + '">' + esc(label) + '</option>';
         }).join('');
-        var current = $('#bindDomain').val();
-        $('#bindDomain').html(html || '<option value="">（无可用域名）</option>');
-        if (current) { $('#bindDomain').val(current); }
-        syncBindPort();
-        form.render('select');
+        $('#bindDomainList').html(html);
+        if (!$('#bindPort').val()) { $('#bindPort').val(80); }
     }
 
     function syncBindPort() {
-        var selected = String($('#bindDomain').val() || '');
+        var selected = $.trim(String($('#bindDomain').val() || '')).toLowerCase();
         for (var i = 0; i < domains.length; i++) {
             if (domains[i].domain === selected) {
                 $('#bindPort').val(domains[i].port || 80);
@@ -821,10 +870,8 @@ layui.use(['form', 'layer', 'jquery'], function () {
         }
     }
 
-    // Layui 的下拉不会触发原生 change，必须用 form.on('select(...)') 监听
-    form.on('select(bindDomain)', function () {
-        syncBindPort();
-    });
+    // 输入框不是 layui select，原生 change 在选中 datalist 项/失焦时都会触发
+    $('#bindDomain').on('change', syncBindPort);
 
     function renderBindings() {
         var html = '';
@@ -849,10 +896,11 @@ layui.use(['form', 'layer', 'jquery'], function () {
     }
 
     $('#btnBindAdd').on('click', function () {
-        var domain = $.trim(String($('#bindDomain').val() || ''));
+        var domain = $.trim(String($('#bindDomain').val() || '')).toLowerCase();
         var dir = $.trim(String($('#bindDir').val() || '')).replace(/^\/+|\/+$/g, '');
         var port = num($('#bindPort').val(), 80);
-        if (domain === '') { badMsg('请选择绑定域名'); return; }
+        if (domain === '') { badMsg('请选择或输入绑定域名'); return; }
+        if (!/^[a-z0-9*._-]+$/.test(domain)) { badMsg('域名只能包含字母、数字、点、连字符与 *'); return; }
         if (dir === '') { badMsg('请填写子目录'); return; }
         if (dir.indexOf('..') >= 0) { badMsg('子目录不能包含 ..'); return; }
         if (port < 1 || port > 65535) { badMsg('端口需在 1-65535'); return; }
@@ -925,14 +973,43 @@ layui.use(['form', 'layer', 'jquery'], function () {
         $('#fRate').val(num(limit.rateKb, 0));
         $('#fTimeout').val(num(limit.timeout, 0));
 
-        var docs = s.defaultDocs || [];
-        $('#defaultDocsArea').val((docs || []).join('\n'));
+        fillDefaultDocs(d);
+        fillHotlink(d);
 
-        var hot = s.hotlink || {};
+        form.render('checkbox');
+        form.render('select');
+    }
+
+    // 默认文档：面板未自定义（defaultDocs 为空）时回填内置三件套，
+    // 避免打开这个 Tab 是一片空白、让人误以为没有默认值。
+    function fillDefaultDocs(d) {
+        var docs = ((d.settings || {}).defaultDocs || []).filter(function (v) {
+            return String(v || '').trim() !== '';
+        });
+        $('#defaultDocsArea').val((docs.length ? docs : DEFAULT_DOCS).join('\n'));
+    }
+
+    // 防盗链：首次打开（从未保存过）时回填预设后缀 + 域名管理里的全部域名；
+    // 保存过的站点按面板返回值展示，用户清空后不会又被自动填满。
+    function fillHotlink(d) {
+        var hot = ((d.settings || {}).hotlink) || {};
         setSwitch('swHotlink', !!hot.enabled);
         setSwitch('swEmptyRef', !!hot.emptyRef);
-        $('#hkExts').val((hot.exts || []).join(','));
-        $('#hkDomains').val((hot.domains || []).join('\n'));
+
+        var exts = (hot.exts || []).map(function (v) {
+            return String(v || '').replace(/^\./, '').toLowerCase();
+        }).filter(function (v) { return v !== ''; });
+        var list = (hot.domains || []).map(function (v) {
+            return String(v || '').trim().toLowerCase();
+        }).filter(function (v) { return v !== ''; });
+
+        if (!exts.length && !list.length) {
+            exts = HOTLINK_DEFAULT_EXTS.slice();
+            list = domains.map(function (x) { return x.domain; });
+        }
+
+        $('#hkExts').val(exts.join(','));
+        $('#hkDomains').val(list.join('\n'));
 
         var ret = String(hot.return || '');
         if (ret === '403' || ret === '404') {
@@ -1039,6 +1116,7 @@ layui.use(['form', 'layer', 'jquery'], function () {
     }
 
     function loadTemplates() {
+        var current = String($('#rewriteTpl').val() || '');
         $.get(API + '/rewrite-templates', function (res) {
             if (!res || res.code !== 0) { return; }
             templates = res.data.items || [];
@@ -1051,6 +1129,8 @@ layui.use(['form', 'layer', 'jquery'], function () {
             if (builtin) { html += '<optgroup label="内置模板">' + builtin + '</optgroup>'; }
             if (custom) { html += '<optgroup label="已另存模板">' + custom + '</optgroup>'; }
             $('#rewriteTpl').html(html);
+            // 保持原选择，避免刷新列表时把用户刚选的模板清掉
+            if (current && findTemplate(current)) { $('#rewriteTpl').val(current); }
             form.render('select');
         });
     }
@@ -1062,11 +1142,36 @@ layui.use(['form', 'layer', 'jquery'], function () {
         return null;
     }
 
+    // 每次选择/应用模板都重新拉一次模板列表（另存模板直接读磁盘），
+    // 保证拿到的是最新文件内容，而不是页面打开时的缓存。
+    function applyTemplate(name) {
+        name = String(name || '');
+        if (!name) { return; }
+        $.get(API + '/rewrite-templates', function (res) {
+            if (!res || res.code !== 0) {
+                badMsg((res && res.message) || '模板读取失败');
+                return;
+            }
+            templates = res.data.items || [];
+            var tpl = findTemplate(name);
+            if (!tpl) {
+                badMsg('模板不存在或已被删除');
+                loadTemplates();
+                return;
+            }
+            $('#rewriteArea').val(tpl.content || '');
+            layer.msg('已加载模板「' + (tpl.label || tpl.name) + '」，点「保存伪静态」后生效', { icon: 1, time: 2200 });
+        }).fail(errMsg);
+    }
+
+    form.on('select(rewriteTpl)', function (data) {
+        applyTemplate(String(data.value || ''));
+    });
+
     $('#btnTplApply').on('click', function () {
-        var tpl = findTemplate(String($('#rewriteTpl').val() || ''));
-        if (!tpl) { layer.msg('请先选择一个模板', { icon: 0 }); return; }
-        $('#rewriteArea').val(tpl.content || '');
-        layer.msg('模板「' + (tpl.label || tpl.name) + '」已应用，点「保存伪静态」后生效', { icon: 1, time: 2500 });
+        var name = String($('#rewriteTpl').val() || '');
+        if (!name) { layer.msg('请先选择一个模板', { icon: 0 }); return; }
+        applyTemplate(name);
     });
 
     $('#btnTplDelete').on('click', function () {
@@ -1108,13 +1213,15 @@ layui.use(['form', 'layer', 'jquery'], function () {
         $('#configArea').val(d.config || '');
         if (!IS_MAIN && !d.config) {
             $('#configHint').text('面板未返回配置文件内容（可能面板版本低于 1.1.2）。').show();
+        } else {
+            $('#configHint').hide();
         }
     }
 
     $('#btnReloadConfig').on('click', function () {
         $.get(BASE + '/detail', function (res) {
             if (!res || res.code !== 0 || !res.data) { badMsg('读取失败'); return; }
-            $('#configArea').val(res.data.config || '');
+            fillConfig(res.data);
             okMsg('已重新读取');
         }).fail(errMsg);
     });
@@ -1133,13 +1240,18 @@ layui.use(['form', 'layer', 'jquery'], function () {
     });
 
     // ── SSL ──
-    function fillSsl(d) {
+    function fillSsl(d, keepPasted) {
         var ssl = d.ssl || {};
         var info = d.sslInfo || {};
 
         $('#sslStatus').html('证书状态：<b>' + (ssl.status ? '已配置' : '未配置') + '</b>');
-        $('#certInput').val(ssl.cert || '');
-        $('#keyInput').val(ssl.key || '');
+        // 切换分区刷新时保留用户已粘贴但未保存的证书/私钥，避免直接覆盖输入
+        if (!keepPasted || !String($('#certInput').val() || '').trim()) {
+            $('#certInput').val(ssl.cert || '');
+        }
+        if (!keepPasted || !String($('#keyInput').val() || '').trim()) {
+            $('#keyInput').val(ssl.key || '');
+        }
         setSwitch('swForceHttps', (settings || {}).forceHttps === true);
         form.render('checkbox');
 
@@ -1173,6 +1285,11 @@ layui.use(['form', 'layer', 'jquery'], function () {
             renderCerts();
         }).fail(errMsg);
     }
+
+    // SSL 三个子标签：切到「证书库」时重新拉全局证书列表
+    element.on('tab(sslTab)', function (data) {
+        if (data.index === 2) { loadCerts(); }
+    });
 
     function renderCerts() {
         var html = '';
@@ -1290,12 +1407,16 @@ layui.use(['form', 'layer', 'jquery'], function () {
     }
 
     $('#btnLogQuery').on('click', loadLogs);
+    // 切换日志类型/行数立即按新条件读取，不用再点「查询」
+    form.on('select(logType)', function () { loadLogs(); });
+    form.on('select(logTail)', function () { loadLogs(); });
     $('#btnLogDownload').on('click', function () {
         var type = String($('#logType').val() || 'access');
         window.open(BASE + '/logs/download?type=' + encodeURIComponent(type), '_blank');
     });
 
     // ── 初始化 ──
+    element.render('tab');
     loadDetail();
     loadTemplates();
     loadCerts();

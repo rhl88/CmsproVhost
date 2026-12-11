@@ -196,7 +196,9 @@ class VhostSiteCrudTest extends VhostTestCase
 
         $this->get(self::BASE . '/sites')
             ->assertOk()
-            ->assertSee('>管理</a>', false);
+            ->assertSee('>管理</a>', false)
+            // 管理弹层允许最大化/还原
+            ->assertSee('maxmin: true', false);
     }
 
     public function test_meta_returns_php_versions_and_sites_path(): void

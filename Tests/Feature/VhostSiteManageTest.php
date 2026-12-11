@@ -74,6 +74,11 @@ class VhostSiteManageTest extends VhostTestCase
             ->assertSee('runPathList', false)
             ->assertSee('rewriteHint', false)
             ->assertSee('伪静态')
+            // 站点设置交互：子域名可输可选、SSL 分 Tab、默认文档/防盗链前端预置默认值
+            ->assertSee('bindDomainList', false)
+            ->assertSee('lay-filter="sslTab"', false)
+            ->assertSee('DEFAULT_DOCS', false)
+            ->assertSee('HOTLINK_DEFAULT_EXTS', false)
             // 面板已把伪静态文件改成 server 级 include，提示不能再声称「只能写 location 内指令」
             ->assertDontSee('include 在 location / 内', false)
             ->assertSee('server 级片段', false);
