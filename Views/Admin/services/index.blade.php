@@ -228,9 +228,9 @@
         .ext-chips button { border: 0; background: #fff; padding: 6px 16px; font-size: 12px; color: var(--svc-sub); cursor: pointer; }
         .ext-chips button + button { border-left: 1px solid var(--svc-line); }
         .ext-chips button.on { color: var(--svc-primary); background: #f2f8f7; font-weight: 600; }
-        .cfg-wrap { display: flex; border: 1px solid var(--svc-line); border-radius: 8px; overflow: hidden; background: #fbfcfd; }
-        .cfg-nums { padding: 10px 8px; background: #f7f8fa; color: #c9cdd4; font-family: Consolas, Monaco, monospace; font-size: 12px; line-height: 1.7; text-align: right; min-width: 46px; overflow: hidden; -webkit-user-select: none; user-select: none; white-space: pre; }
-        .cfg-wrap .set-editor { border: 0; border-radius: 0; flex: 1; height: 432px; }
+        .cfg-wrap { display: flex; height: 432px; border: 1px solid var(--svc-line); border-radius: 8px; overflow: hidden; background: #fbfcfd; box-sizing: border-box; }
+        .cfg-nums { height: 100%; box-sizing: border-box; padding: 10px 8px; background: #f7f8fa; color: #c9cdd4; font-family: Consolas, Monaco, monospace; font-size: 12px; line-height: 1.7; text-align: right; min-width: 46px; overflow: hidden; -webkit-user-select: none; user-select: none; white-space: pre; }
+        .cfg-wrap .set-editor { border: 0; border-radius: 0; flex: 1; height: 100%; min-height: 0; resize: none; }
         .red-note { color: #f53f3f; font-size: 12px; line-height: 1.9; margin: 4px 0; }
         .pi-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
         .pi-card { border: 1px solid var(--svc-line); border-radius: 8px; padding: 10px 12px; background: #fff; }
@@ -1799,6 +1799,8 @@ layui.use(['layer', 'jquery', 'element'], function () {
 
     function paramField(p) {
         var val = p.value === undefined || p.value === null ? '' : String(p.value);
+        // 旧面板或配置项不存在时用 schema 默认值兜底，避免空输入框提交后被校验拦截。
+        if (val === '' && p.default !== undefined && p.default !== null) { val = String(p.default); }
         var ctrl = '';
         if (p.type === 'select') {
             var opts = '<option value="">（未设置）</option>';

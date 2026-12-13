@@ -121,7 +121,10 @@ class VhostServiceAdminTest extends VhostTestCase
             ->assertSee('loadBinlogs')
             ->assertSee('loadNginxStatus')
             ->assertSee('loadFpmStatus')
-            ->assertSee('migrateDataDir');
+            ->assertSee('migrateDataDir')
+            // 配置文件编辑器必须和行号列等高，不能再让 textarea 固定 432 而容器被行号撑开。
+            ->assertSee('.cfg-wrap { display: flex; height: 432px;', false)
+            ->assertSee('p.default', false);
     }
 
     public function test_detail_config_log_and_load_proxy_to_panel(): void
