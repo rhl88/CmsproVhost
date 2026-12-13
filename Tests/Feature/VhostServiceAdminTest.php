@@ -60,7 +60,9 @@ class VhostServiceAdminTest extends VhostTestCase
 
         $this->get(self::BASE . '/services')
             ->assertOk()
-            ->assertSee('服务管理');
+            ->assertSee('服务管理')
+            // PHP 重启期间后台会短暂不可访问，页面必须能等服务恢复后自动刷新。
+            ->assertSee('waitServiceBack', false);
     }
 
     public function test_status_returns_panel_info_and_services(): void

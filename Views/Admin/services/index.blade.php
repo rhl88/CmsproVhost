@@ -355,6 +355,40 @@ layui.use(['layer', 'jquery', 'element'], function () {
     var updates = { panel: null, components: {} };
     var updating = false;
 
+    // 服务重启会短暂打断当前后台页面（请求本身就跑在 PHP/Nginx 后面）。
+    // 面板已改为「先响应、2 秒后再重启」，这里等到服务恢复再自动刷新。
+    function waitServiceBack(key, action) {
+        var needWait = (key === 'php' && (action === 'restart' || action === 'reload'))
+            || (key === 'nginx' && action === 'restart');
+        var stopped = (key === 'php' || key === 'nginx') && action === 'stop';
+        if (!needWait && !stopped) { return false; }
+        if (stopped) {
+            layer.msg('服务已停止，当前后台页面将无法继续访问；请在面板控制台重新启动。', { icon: 0, time: 6000 });
+            return true;
+        }
+        var tip = layer.msg('服务正在重启，恢复后页面会自动刷新…', { icon: 16, time: 0, shade: 0.1 });
+        var tries = 0;
+        var poll = function () {
+            tries++;
+            $.ajax({ url: API, type: 'GET', cache: false, timeout: 3000 })
+                .done(function (res) {
+                    if (res && res.code === 0) { location.reload(); return; }
+                    retry();
+                })
+                .fail(function () { retry(); });
+        };
+        var retry = function () {
+            if (tries >= 30) {
+                layer.close(tip);
+                layer.msg('等待服务恢复超时，请到面板控制台查看服务状态。', { icon: 2, time: 6000 });
+                return;
+            }
+            setTimeout(poll, 2000);
+        };
+        setTimeout(poll, 2500);
+        return true;
+    }
+
     var LOOK = {
         nginx: { icon: 'fa-server', accent: '#16baaa', accent2: '#3ecfc1', code: 'nginx' },
         php:   { icon: 'fa-code',   accent: '#7c6cf7', accent2: '#a89bff', code: 'php-fpm / php-cgi' },
@@ -487,12 +521,17 @@ layui.use(['layer', 'jquery', 'element'], function () {
                 busy = true;
                 $.post(API + '/' + svc + '/' + action, {}, function (res) {
                     if (res && res.code === 0) {
-                        layer.msg(name + ' 已' + label, { icon: 1, time: 1500 });
-                        setTimeout(function () { loadStatus(false); }, 300);
+                        layer.msg((res && res.message) || (name + ' 已' + label), { icon: 1, time: 1500 });
+                        if (!waitServiceBack(svc, action)) {
+                            setTimeout(function () { loadStatus(false); }, 300);
+                        }
                     } else {
                         layer.msg((res && res.message) || (label + '失败'), { icon: 2, time: 3500 });
                     }
                 }).fail(function (xhr) {
+                    if ((xhr.status === 502 || xhr.status === 0) && waitServiceBack(svc, action)) {
+                        return;
+                    }
                     var msg = (xhr.responseJSON && xhr.responseJSON.message) || (label + '失败');
                     layer.msg(msg, { icon: 2, time: 3500 });
                 }).always(function () { busy = false; });
@@ -662,15 +701,22 @@ layui.use(['layer', 'jquery', 'element'], function () {
                 busy = false;
                 if (res && res.code === 0) {
                     layer.msg(res.message || (label + '成功'), { icon: 1, time: 2000 });
-                    loadDetail();
-                    loadStatus(false);
-                    $('#setTopline').replaceWith(toplineHtml());
+                    if (!waitServiceBack(setSvc.key, act)) {
+                        loadDetail();
+                        loadStatus(false);
+                        $('#setTopline').replaceWith(toplineHtml());
+                    }
                 } else {
                     layer.msg((res && res.message) || (label + '失败'), { icon: 2, time: 5000 });
                 }
             }).fail(function (xhr) {
                 layer.close(load);
                 busy = false;
+                // 极端情况下响应还没写完服务就被重启，浏览器会拿到 502/连接被拒；
+                // 此时配置可能已经落盘，按“重启中”处理，等服务恢复后刷新确认。
+                if ((xhr.status === 502 || xhr.status === 0) && waitServiceBack(setSvc.key, act)) {
+                    return;
+                }
                 layer.msg((xhr.responseJSON && xhr.responseJSON.message) || (label + '失败'), { icon: 2, time: 5000 });
             });
         };
@@ -1248,6 +1294,10 @@ layui.use(['layer', 'jquery', 'element'], function () {
                                 layer.close(load);
                                 if (r2 && r2.code === 0) {
                                     layer.msg(r2.message || '已恢复', { icon: 1, time: 2500 });
+                                    if (setSvc.key === 'php') {
+                                        waitServiceBack('php', 'restart');
+                                        return;
+                                    }
                                     if ($('#cfgContent').length) { loadConfig(); }
                                     loadDetail();
                                 } else {
@@ -1343,6 +1393,10 @@ layui.use(['layer', 'jquery', 'element'], function () {
                 layer.close(load);
                 if (res && res.code === 0) {
                     layer.msg((res.message) || '配置已保存', { icon: 1, time: 2500 });
+                    if (reload && setSvc.key === 'php') {
+                        waitServiceBack('php', 'restart');
+                        return;
+                    }
                     loadConfig();
                     loadDetail();
                 } else {
@@ -1350,6 +1404,10 @@ layui.use(['layer', 'jquery', 'element'], function () {
                 }
             }).fail(function (xhr) {
                 layer.close(load);
+                if (reload && setSvc.key === 'php' && (xhr.status === 502 || xhr.status === 0)) {
+                    waitServiceBack('php', 'restart');
+                    return;
+                }
                 layer.msg((xhr.responseJSON && xhr.responseJSON.message) || '保存失败', { icon: 2, time: 6000 });
             });
         });
@@ -1487,17 +1545,23 @@ layui.use(['layer', 'jquery', 'element'], function () {
                     layer.close(load);
                     if (res && res.code === 0) {
                         var d = res.data || {};
-                        layer.alert((res.message || '安装完成') + '<br><br>文件：' + esc(d.file || '') + '<br>来源：' + esc(d.source || ''), { icon: 1, title: '安装完成' });
-                        $('#extName').val('');
-                        $('#extUrl').val('');
-                        loadExtensions();
-                        loadDetail();
+                        layer.alert((res.message || '安装完成') + '<br><br>文件：' + esc(d.file || '') + '<br>来源：' + esc(d.source || ''), { icon: 1, title: '安装完成' }, function () {
+                            $('#extName').val('');
+                            $('#extUrl').val('');
+                            waitServiceBack('php', 'restart');
+                        });
                     } else {
                         layer.alert((res && res.message) || '安装失败', { icon: 2, title: '安装失败' });
                     }
                 },
                 error: function (xhr) {
                     layer.close(load);
+                    if (xhr.status === 502 || xhr.status === 0) {
+                        layer.alert('扩展包已处理，PHP 正在重启；页面会在服务恢复后自动刷新。', { icon: 1, title: '安装完成' }, function () {
+                            waitServiceBack('php', 'restart');
+                        });
+                        return;
+                    }
                     layer.alert((xhr.responseJSON && xhr.responseJSON.message) || '安装失败', { icon: 2, title: '安装失败' });
                 }
             });
@@ -1743,8 +1807,13 @@ layui.use(['layer', 'jquery', 'element'], function () {
             });
             ctrl = '<select class="layui-input set-param" data-key="' + esc(p.key) + '">' + opts + '</select>';
         } else {
+            // number 类型必须是浏览器能解析的纯数字；配置里本来就存在 1k、auto
+            // 这类合法写法（gzip_min_length / worker_processes），若原样塞进
+            // type=number 会被浏览器拒绝并报 "The specified value ... cannot be parsed"。
+            var numeric = /^-?\d+(\.\d+)?$/.test(String(val).trim());
+            var inputType = (p.type === 'number' && numeric) ? ' type="number"' : ' type="text"';
             ctrl = '<input class="layui-input set-param" data-key="' + esc(p.key) + '" value="' + esc(val) + '"'
-                + (p.type === 'number' ? ' type="number"' : '') + '>';
+                + inputType + '>';
         }
         var unit = p.unit ? ' <span class="unit">（' + esc(p.unit) + '）</span>' : '';
         var tip = p.tip ? ' <i class="fa fa-question-circle field-tips" data-tip="' + esc(p.tip) + '"></i>' : '';
@@ -1821,6 +1890,10 @@ layui.use(['layer', 'jquery', 'element'], function () {
                 layer.close(load);
                 if (res && res.code === 0) {
                     layer.msg((res.message) || '参数已保存', { icon: 1, time: 2500 });
+                    if (reload && setSvc.key === 'php') {
+                        waitServiceBack('php', 'restart');
+                        return;
+                    }
                     switchPage(setPage || 'params');
                     loadDetail();
                 } else {
@@ -1828,6 +1901,10 @@ layui.use(['layer', 'jquery', 'element'], function () {
                 }
             }).fail(function (xhr) {
                 layer.close(load);
+                if (reload && setSvc.key === 'php' && (xhr.status === 502 || xhr.status === 0)) {
+                    waitServiceBack('php', 'restart');
+                    return;
+                }
                 layer.msg((xhr.responseJSON && xhr.responseJSON.message) || '保存失败', { icon: 2, time: 6000 });
             });
         });
@@ -2059,12 +2136,16 @@ layui.use(['layer', 'jquery', 'element'], function () {
                     layer.close(load);
                     if (r2 && r2.code === 0) {
                         layer.msg((r2.message) || '已切换', { icon: 1, time: 3000 });
-                        loadExtensions();
+                        waitServiceBack('php', 'restart');
                     } else {
                         layer.msg((r2 && r2.message) || '切换失败', { icon: 2, time: 6000 });
                     }
                 }).fail(function (xhr) {
                     layer.close(load);
+                    if (xhr.status === 502 || xhr.status === 0) {
+                        waitServiceBack('php', 'restart');
+                        return;
+                    }
                     layer.msg((xhr.responseJSON && xhr.responseJSON.message) || '切换失败', { icon: 2, time: 6000 });
                 });
             });
@@ -2131,12 +2212,16 @@ layui.use(['layer', 'jquery', 'element'], function () {
                 layer.close(load);
                 if (res && res.code === 0) {
                     layer.msg((res.message) || '已保存', { icon: 1, time: 3000 });
-                    loadDisableFunctions();
+                    waitServiceBack('php', 'restart');
                 } else {
                     layer.msg((res && res.message) || '保存失败', { icon: 2, time: 6000 });
                 }
             }).fail(function (xhr) {
                 layer.close(load);
+                if (xhr.status === 502 || xhr.status === 0) {
+                    waitServiceBack('php', 'restart');
+                    return;
+                }
                 layer.msg((xhr.responseJSON && xhr.responseJSON.message) || '保存失败', { icon: 2, time: 6000 });
             });
         });

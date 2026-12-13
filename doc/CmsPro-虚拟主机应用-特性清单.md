@@ -1,6 +1,6 @@
 # CmsPro 虚拟主机应用 · 特性清单
 
-> 应用版本：1.3.7（应用 ID：`cmspro.vhost`）
+> 应用版本：1.17.2（应用 ID：`cmspro.vhost`）
 
 ## 应用定位
 
@@ -60,4 +60,11 @@
 
 - **删除站点弹层按钮错位**：原来用 `layer` 的 `btn` 数组，按钮下标与 `yes`/`btn2` 回调配错，出现「点取消反而执行删除」。改为 `btn: false` + 弹层内自绘按钮，在 `success` 回调里按 id 显式绑定（取消只关窗，下一步才走最终确认），视觉顺序为「下一步」在左、「取消」在右。最终确认层文案改为 `确定删除 / 放弃`。
 - **删除弹层误显示「数据库（未关联）」**：`list` 直接透传面板数据，不带库信息，而「管理 → 基本信息」用的是 `detail` 接口（含 `database`），导致同一站点两处结论不一致。现在 `list` 按当前页 `site_id` 批量补一份**精简摘要** `db: {db_name, db_user}`（一次 `whereIn` 查询，无 N+1，密码不进列表接口），弹层优先用 `db`，仍兼容 `detail` 返回的 `database`。
+
+## 1.17.2 变更：服务管理重启不再打断后台
+
+- PHP 参数、扩展、禁用函数保存后面板改为「先响应、2 秒后重启」，只重启 PHP-CGI / PHP-FPM，不再连带停 Nginx，避免 502 与 `ERR_CONNECTION_REFUSED`。
+- 页面新增 `waitServiceBack()`：PHP / Nginx 重启后自动等服务恢复并刷新；停止 PHP/Nginx 时明确提示后台将不可访问。
+- `gzip_min_length=1k`、`worker_processes=auto` 不再生成 `type=number` 输入框，消除浏览器 `The specified value "1k" cannot be parsed` 告警。
+- 详细根因与验证见 `服务管理重启与参数兼容-1.17.2.md`。
 

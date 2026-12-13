@@ -241,7 +241,12 @@ class ServiceController extends BaseController
         try {
             VhostConnectionService::client()->adminService($service, $action);
 
-            return response()->json(ApiResponse::success(['running' => $action !== 'stop'], $label . ' 已' . $labels[$action]));
+            $msg = $label . ' 已' . $labels[$action];
+            if ($service === 'php' && in_array($action, ['restart', 'reload'], true)) {
+                $msg = 'PHP 正在重启';
+            }
+
+            return response()->json(ApiResponse::success(['running' => $action !== 'stop'], $msg));
         } catch (VhostApiException $e) {
             return response()->json(ApiResponse::error(50001, $labels[$action] . '失败：' . $e->getMessage()));
         } catch (Throwable $e) {
@@ -326,7 +331,7 @@ class ServiceController extends BaseController
             );
             $msg = '配置已保存' . (! empty($data['backup']) ? '，原文件已备份为 ' . $data['backup'] : '');
             if (! empty($data['reloaded'])) {
-                $msg .= '，服务已重载';
+                $msg .= ($service === 'php' ? '，PHP 正在重启' : '，服务已重载');
             }
 
             return response()->json(ApiResponse::success($data, $msg));
@@ -436,7 +441,7 @@ class ServiceController extends BaseController
             $changed = is_array($data['changed'] ?? null) ? $data['changed'] : [];
             $msg = $changed === [] ? '参数没有变化' : ('已更新 ' . count($changed) . ' 项参数');
             if (! empty($data['reloaded'])) {
-                $msg .= '，服务已重载';
+                $msg .= ($service === 'php' ? '，PHP 正在重启' : '，服务已重载');
             }
 
             return response()->json(ApiResponse::success($data, $msg));
@@ -607,7 +612,7 @@ class ServiceController extends BaseController
 
             return response()->json(ApiResponse::success(
                 $data,
-                ($validated['enable'] ? '已启用扩展 ' : '已停用扩展 ') . $validated['name'] . '，PHP 已重启'
+                ($validated['enable'] ? '已启用扩展 ' : '已停用扩展 ') . $validated['name'] . '，PHP 正在重启'
             ));
         } catch (Throwable $e) {
             return response()->json(ApiResponse::error(50001, '切换扩展失败：' . $e->getMessage()));
@@ -714,7 +719,7 @@ class ServiceController extends BaseController
                 (bool) ($validated['reload'] ?? true)
             );
 
-            return response()->json(ApiResponse::success($data, '禁用函数已保存'));
+            return response()->json(ApiResponse::success($data, '禁用函数已保存，PHP 正在重启'));
         } catch (Throwable $e) {
             return response()->json(ApiResponse::error(50001, '保存禁用函数失败：' . $e->getMessage()));
         }
