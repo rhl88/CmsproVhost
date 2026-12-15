@@ -1717,6 +1717,7 @@ class SiteController extends BaseController
                     }
                 }
 
+                $result = [];
                 try {
                     $result = $client->deleteSite($siteId, $domain, $deleteDir);
                     if (array_key_exists('dir_removed', $result)) {
@@ -1737,7 +1738,10 @@ class SiteController extends BaseController
 
                 $message = $label . '成功';
                 if ($deleteDir && $dirRemoved === false) {
-                    $message = '站点配置已删除，但网站目录删除失败，请手动检查目录';
+                    // 面板回传的具体原因（如 .user.ini 的 immutable 解不开导致目录残留），
+                    // 有就拼出来，避免只给一句「请手动检查目录」让人无从下手。
+                    $detail = trim((string) ($result['message'] ?? ''));
+                    $message = '站点配置已删除，但网站目录删除失败' . ($detail !== '' ? '：' . $detail : '，请手动检查目录');
                 }
 
                 return response()->json(ApiResponse::success([
