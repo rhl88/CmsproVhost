@@ -547,13 +547,15 @@ layui.use(['table', 'form', 'layer', 'jquery', 'element'], function () {
     }
 
     function doRestoreBackup(id) {
-        if (!bakDb) { return; }
+        if (!bakDb || busy) { return; }
         var auto = $('#bakAuto').prop('checked');
         layer.confirm(
             '确定用这个备份恢复数据库「' + esc(bakDb.name) + '」？<br>恢复会覆盖当前库的表结构与数据，过程中请勿关闭面板。',
             { icon: 3, title: '恢复确认', btn: ['确定恢复', '取消'] },
             function (i) {
                 layer.close(i);
+                if (busy) { return; }
+                busy = true;
                 var load = layer.msg('正在恢复，请稍候…', { icon: 16, time: 0, shade: 0.1 });
                 $.post('/admin/cmspro/vhost/api/database-backups/' + id + '/restore', {
                     databaseid: bakDb.id,
@@ -569,7 +571,7 @@ layui.use(['table', 'form', 'layer', 'jquery', 'element'], function () {
                 }).fail(function (xhr) {
                     layer.close(load);
                     layer.msg((xhr.responseJSON && xhr.responseJSON.message) || '恢复失败', { icon: 2, time: 5000 });
-                });
+                }).always(function () { busy = false; });
             }
         );
     }
@@ -591,7 +593,7 @@ layui.use(['table', 'form', 'layer', 'jquery', 'element'], function () {
     }
 
     function doImportSql(input) {
-        if (!bakDb || !input.files || !input.files.length) { return; }
+        if (!bakDb || busy || !input.files || !input.files.length) { return; }
         var file = input.files[0];
         if (!/\.sql$/i.test(file.name)) {
             layer.msg('只允许导入 .sql 文件', { icon: 2 });
@@ -604,6 +606,8 @@ layui.use(['table', 'form', 'layer', 'jquery', 'element'], function () {
             { icon: 3, title: '导入确认', btn: ['确定导入', '取消'] },
             function (i) {
                 layer.close(i);
+                if (busy) { input.value = ''; return; }
+                busy = true;
                 var fd = new FormData();
                 fd.append('sql', file);
                 fd.append('auto_backup', auto ? '1' : '0');
@@ -627,7 +631,7 @@ layui.use(['table', 'form', 'layer', 'jquery', 'element'], function () {
                         layer.close(load);
                         layer.msg((xhr.responseJSON && xhr.responseJSON.message) || '导入失败', { icon: 2, time: 5000 });
                     },
-                    complete: function () { input.value = ''; }
+                    complete: function () { busy = false; input.value = ''; }
                 });
             },
             function () { input.value = ''; }

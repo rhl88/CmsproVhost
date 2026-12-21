@@ -199,6 +199,7 @@ class DatabaseController extends BaseController
             $filename = 'db-backup-' . $backupId . '.sql';
         }
         $filename = basename(str_replace(['\\', '"'], ['/', ''], $filename));
+        $filename = preg_replace('/[^A-Za-z0-9._-]+/', '_', $filename) ?: ('db-backup-' . $backupId . '.sql');
 
         return response($file['body'] ?? '', 200, [
             'Content-Type' => 'application/octet-stream',
@@ -304,7 +305,7 @@ class DatabaseController extends BaseController
             return response()->json(ApiResponse::error(40001, '文件上传失败，请重试'));
         }
         $ext = strtolower((string) $file->getClientOriginalExtension());
-        if (! in_array($ext, ['sql', 'txt'], true)) {
+        if ($ext !== 'sql') {
             return response()->json(ApiResponse::error(40001, '只允许导入 .sql 文件'));
         }
 
